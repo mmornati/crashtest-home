@@ -5,7 +5,7 @@ import logging
 import shutil
 import sys
 import tempfile
-from datetime import UTC, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -213,9 +213,9 @@ class Home:
         answer = dict(self.answers.get(action) or {})
         if domain in self.loaded and not on_plain and "fail" not in answer:
             return False, None
-        context = context or Context()
-        if context.id not in self.own:
-            self.recorder.add("call", context, action=action, data=data)
+        # Announced the way HA does, so that everybody hears it in the usual order.
+        self.hass.bus.async_fire(EVENT_CALL_SERVICE, {"domain": domain, "service": service, "service_data": data},
+                                 context=context or Context())
         if after := answer.pop("after", None):
             await asyncio.sleep(after)
         if "fail" in answer:
@@ -320,6 +320,46 @@ class Home:
     async def fire(self, event_type, data=None):
         self.hass.bus.async_fire(event_type, data or {})
         await self.clock.settle()
+
+    async def replay(self, helpers, changes, end):
+        """A recorded day. What this config computes, or no longer has, is left out."""
+        for entity_id, value in helpers.items():
+            if value not in ("unknown", STATE_UNAVAILABLE) and self.hass.states.get(entity_id):
+                try:
+                    await self.set(entity_id, value)
+                except (HomeAssistantError, ValueError):
+                    pass  # an option or a limit that changed since
+        for moment, entity_id, value in changes:
+            late = (datetime.fromisoformat(moment) - self.clock.now).total_seconds()
+            if late > 0:
+                await self.clock.advance(late)
+            if entity_id in self.dummies or entity_id in self.plain:
+                try:
+                    self._write(entity_id, value)
+                except ValueError:
+                    continue
+        await self.clock.advance(max((datetime.fromisoformat(end) - self.clock.now).total_seconds(), 0))
+
+    async def next_action(self, limit):
+        """Move to the next time the config does something."""
+        seen = len(self.recorder.events)
+        await self.clock.advance(limit, lambda: any(e["kind"] == "call" for e in self.recorder.events[seen:]))
+
+    def everything(self):
+        """Every entity, for the interface."""
+        found = []
+        for state in self.hass.states.async_all():
+            entity_id, domain = state.entity_id, state.entity_id.split(".")[0]
+            spec = self.snapshot["dummies"].get(entity_id, {})
+            kind = ("device" if entity_id in self.dummies or entity_id in self.plain
+                    else "helper" if domain.startswith("input_") or domain in ("timer", "counter", "schedule")
+                    else domain if domain in ("automation", "script", "scene") else "computed")
+            attributes = {k: v for k, v in state.attributes.items()
+                          if isinstance(v, (str, int, float, bool, list)) and k != "friendly_name"}
+            found.append({"entity_id": entity_id, "state": state.state, "name": state.name, "kind": kind,
+                          "area": self.snapshot.get("areas", {}).get(spec.get("area")),
+                          "platform": spec.get("platform"), "attributes": attributes})
+        return sorted(found, key=lambda e: e["entity_id"])
 
     def summary(self):
         automations = self.hass.states.async_all("automation")

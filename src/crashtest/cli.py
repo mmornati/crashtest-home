@@ -5,6 +5,7 @@ import re
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 from pathlib import Path
 
 
@@ -28,8 +29,33 @@ def main(argv=None):
     r.add_argument("--record", type=Path, metavar="DIR", help="write a run.json per scenario there")
     r.add_argument("--report", type=Path, metavar="DIR", help="also write summary.md and junit.xml there")
     r.add_argument("--timeout", type=float, default=120, help="seconds before a stuck simulation is killed")
+    u = sub.add_parser("ui", help="open your home in the browser, and break it")
+    u.add_argument("home", type=Path, help="a HA config directory, or an exported .json")
+    u.add_argument("--scenarios", type=Path, metavar="DIR", help="where to find and save scenarios")
+    u.add_argument("--start", default=None, help='simulated time, "2026-06-15 13:00:00" (default: now)')
+    u.add_argument("--time-zone", default=None)
+    u.add_argument("--host", default="127.0.0.1", help="change it only on a network you trust: there is no password")
+    u.add_argument("--port", type=int, default=8321)
+    c = sub.add_parser("chaos", help="lose the devices one by one")
+    c.add_argument("home", type=Path)
+    c.add_argument("scenarios", type=Path, nargs="*", help="situations to start from (default: the home as it is)")
+    c.add_argument("--only", action="append", help="only devices whose id contains this")
+    c.add_argument("--start", default=f"{datetime.now():%Y-%m-%d} 12:00:00")
+    c.add_argument("--away", default="2min", help="how long each one is lost")
+    c.add_argument("-o", "--output", type=Path, help="write the results as JSON")
+    y = sub.add_parser("day", help="read a real day in the history of a running Home Assistant")
+    y.add_argument("url", help="the token comes from HA_TOKEN")
+    y.add_argument("--start", required=True, help='such as "2026-12-15T00:00:00+01:00"')
+    y.add_argument("--hours", type=float, default=24)
+    y.add_argument("-o", "--output", type=Path, default=Path("day.json"))
+    f = sub.add_parser("diff", help="what changes between two versions of a config")
+    f.add_argument("before", type=Path)
+    f.add_argument("after", type=Path)
+    f.add_argument("scenarios", type=Path, nargs="*")
+    f.add_argument("--day", type=Path, help="also play this day.json on both")
+    f.add_argument("--summary", type=Path, help="write the result as Markdown, for a pull request")
     args = parser.parse_args(argv)
-    return {"export": do_export, "devices": do_devices, "states": do_states, "run": do_run}[args.command](args)
+    return globals()[f"do_{args.command}"](args)
 
 
 def outside(output, config_dir):
@@ -84,14 +110,103 @@ def save_runs(runs, folder):
             encoding="utf-8")
 
 
+def open_home(path):
+    from .export import export
+    return export(path) if path.is_dir() else json.loads(path.read_text(encoding="utf-8"))
+
+
+def do_chaos(args):
+    from .chaos import situation, sweep
+    from .scenario import load
+    home = open_home(args.home)
+
+    def show(result):
+        bad = result["errors"] or result["stuck"]
+        if bad or result["reactions"]:
+            print(f"{'!!' if bad else '  '} {result['entity_id']}", flush=True)
+            for text in result["errors"]:
+                print(f"     breaks: {text[:220]}")
+            for s in result["stuck"]:
+                print(f"     never recovers: {s['entity_id']} was {s['before']}, stays {s['after']}")
+            for text in result["reactions"][:6]:
+                print(f"     {text}")
+    results = []
+    for path in args.scenarios:
+        for scenario in load(path):
+            print(f"\n{scenario['scenario']}")
+            found = situation(home, scenario, args.away, jobs=os.cpu_count())
+            for result in found:
+                show(result)
+            results.append({"situation": scenario["scenario"], "devices": found})
+    if not args.scenarios:
+        found, unknown = sweep(home, args.start, away=args.away, only=args.only, progress=show)
+        if unknown > len(found) / 4:
+            print(f"\nnote: {unknown} of these devices start as `unknown`, so losing them says little. "
+                  "Read real states with `crashtest states`, or give a scenario to start from.")
+        results.append({"situation": None, "devices": found})
+    devices = [d for r in results for d in r["devices"]]
+    print(f"\n{len(devices)} losses, {sum(bool(d['errors']) for d in devices)} break something, "
+          f"{sum(bool(d['stuck']) for d in devices)} leave something stuck")
+    if args.output:
+        args.output.write_text(json.dumps(results, ensure_ascii=False, indent=1), encoding="utf-8")
+    return 0
+
+
+def do_day(args):
+    from . import day
+    from .export import dump
+    if not (token := os.environ.get("HA_TOKEN")):
+        sys.exit("put a long-lived access token in HA_TOKEN")
+    start = datetime.fromisoformat(args.start)
+    found = day.read(args.url, token, start if start.tzinfo else start.astimezone(), args.hours)
+    dump(found, args.output)
+    print(f"{args.output}: {len(found['given'])} entities, {len(found['changes'])} changes. "
+          "It tells how you live: do not publish it.")
+    return 0
+
+
+def do_diff(args):
+    from . import day, diff
+    from .scenario import load, play
+    before, after = open_home(args.before), open_home(args.after)
+    files = [f for s in args.scenarios for f in (sorted(s.glob("*.y*ml")) if s.is_dir() else [s])]
+    jobs = [(s["scenario"], play, s) for f in files for s in load(f)]
+    if args.day:
+        jobs.append((f"A real day ({args.day.stem})", day.play, json.loads(args.day.read_text(encoding="utf-8"))))
+    if not jobs:
+        sys.exit("give scenarios, or --day")
+    with ThreadPoolExecutor(os.cpu_count()) as pool:
+        olds = [pool.submit(run, before, story) for _, run, story in jobs]
+        news = [pool.submit(run, after, story) for _, run, story in jobs]
+        stories = []
+        for (name, _, _), old, new in zip(jobs, olds, news, strict=True):
+            one, two = old.result(), new.result()
+            broken = [("!", " " * 16, "error", side["error"]) for side in (one, two) if side["error"]]
+            stories.append((name, broken or diff.compare(one, two)))
+    for name, lines in stories:
+        if lines:
+            print(f"\n{name}")
+            for sign, moment, action, target in lines:
+                print(f"  {sign} {moment[11:]} {action} {target}")
+    print(f"\n{sum(bool(x) for _, x in stories)} of {len(stories)} stories change")
+    if args.summary:
+        args.summary.write_text("\n".join(diff.markdown(stories)) + "\n", encoding="utf-8")
+    return 0
+
+
+def do_ui(args):
+    from .server import serve
+    serve(open_home(args.home), args.scenarios, args.start, args.time_zone, args.host, args.port)
+    return 0
+
+
 def do_run(args):
     from importlib.metadata import version
 
-    from .export import export
     from .report import junit, markdown
     from .report.terminal import render
     from .scenario import load, play
-    home = export(args.home) if args.home.is_dir() else json.loads(args.home.read_text(encoding="utf-8"))
+    home = open_home(args.home)
     running = version("homeassistant")
     if home["ha_version"] and home["ha_version"] != running:
         print(f"warning: the home runs HA {home['ha_version']}, this is {running}")

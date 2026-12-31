@@ -91,8 +91,8 @@ class Clock:
             target += timedelta(days=1)
         await self.advance(target.timestamp() - self.now.timestamp() + 1)
 
-    async def advance(self, seconds: float):
-        """Go through every timer on the way, in order."""
+    async def advance(self, seconds: float, enough=None):
+        """Go through every timer on the way, in order. Stops early once `enough()`."""
         await self.settle()
         end = self.loop.virtual + seconds
         while True:
@@ -102,6 +102,8 @@ class Clock:
             # A hair past the timer, so HA never sees itself woken too early.
             self._jump(max(min(due + 0.0005, end), self.loop.virtual + 0.0001))
             await self.settle()
+            if enough and enough():
+                return
         if end > self.loop.virtual:
             self._jump(end)
         await self.settle()

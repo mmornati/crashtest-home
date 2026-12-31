@@ -1,6 +1,7 @@
 """Play YAML scenarios. The result is a plain dict: the content of run.json."""
 import json
 import re
+from contextlib import contextmanager
 from datetime import date, datetime
 
 import yaml
@@ -94,7 +95,10 @@ def matches(call, want):
 
 
 def load(path):
-    content = yaml.safe_load(path.read_text(encoding="utf-8"))
+    return check(yaml.safe_load(path.read_text(encoding="utf-8")), path)
+
+
+def check(content, path):
     scenarios = listed(content)
     for scenario in scenarios:
         if not isinstance(scenario, dict) or not {"scenario", "start", "steps"} <= set(scenario):
@@ -186,18 +190,37 @@ STEPS = {"set", "lose", "restore", "wait", "until", "event", "mqtt", "device", "
          "expect", "expect_template", "expect_called", "expect_not_called"}
 
 
+def prepare(scenario):
+    """What the engine needs to start: (all given values, the options of the simulation)."""
+    given = {k: plain(v) for k, v in (scenario.get("given") or {}).items()}
+    react = [{part: {k: plain(v) for k, v in rule[part].items()} for part in ("when", "set")}
+             for rule in scenario.get("react") or []]
+    return given, {"start": str(scenario["start"]), "time_zone": scenario.get("time_zone"), "react": react,
+                   "given": {k: v for k, v in given.items() if not k.startswith("input_")},
+                   "respond": answers(scenario.get("respond"))}
+
+
+@contextmanager
+def play_steps(snapshot, scenario, timeout=120):
+    """A home left as the scenario leaves it."""
+    given, options = prepare(scenario)
+    with Simulation(snapshot, timeout=timeout, **options) as sim:
+        player = Player(sim, given)
+        for step in scenario["steps"]:
+            (verb, arg), = step.items()
+            player.do(verb, arg)
+        yield player
+
+
 def play(snapshot, scenario, timeout=120):
     result = {"format": 1, "scenario": scenario["scenario"], "watch": scenario.get("watch"),
-              "error": None, "home": None, "boot": 0, "steps": [], "events": []}
-    given = {k: plain(v) for k, v in (scenario.get("given") or {}).items()}
+              "error": None, "home": None, "boot": 0, "steps": [], "events": [], "entities": []}
     sim = player = None
     try:
-        devices = {k: v for k, v in given.items() if not k.startswith("input_")}
-        react = [{part: {k: plain(v) for k, v in rule[part].items()} for part in ("when", "set")}
-                 for rule in scenario.get("react") or []]
-        sim = Simulation(snapshot, str(scenario["start"]), devices, scenario.get("time_zone"), timeout,
-                         answers(scenario.get("respond")), react)
-        result.update(home=sim.summary, boot=sim.boot)
+        given, options = prepare(scenario)
+        sim = Simulation(snapshot, timeout=timeout, **options)
+        result.update(home=sim.summary, boot=sim.boot, entities=[
+            {k: e[k] for k in ("entity_id", "name", "kind", "area", "platform")} for e in sim.ask(do="everything")])
         player = Player(sim, given)
         for step in scenario["steps"]:
             (verb, arg), = step.items()

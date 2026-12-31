@@ -28,6 +28,12 @@ async def handle(home, request):
         await home.clock.advance(request["seconds"])
     elif do == "until":
         await home.clock.until(request["hour"], request["minute"])
+    elif do == "next":
+        await home.next_action(request["seconds"])
+    elif do == "replay":
+        await home.replay(request["helpers"], request["changes"], request["end"])
+    elif do == "everything":
+        return home.everything()
     elif do == "event":
         await home.fire(request["type"], request.get("data"))
     elif do == "mqtt":
