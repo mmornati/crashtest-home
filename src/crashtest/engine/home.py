@@ -1,5 +1,9 @@
 """An exported home, running in the real Home Assistant core."""
+import asyncio
+import json
 import logging
+import shutil
+import sys
 import tempfile
 from datetime import UTC, timedelta
 from pathlib import Path
@@ -7,15 +11,23 @@ from zoneinfo import ZoneInfo
 
 from homeassistant.const import EVENT_CALL_SERVICE, EVENT_STATE_CHANGED, STATE_UNAVAILABLE
 from homeassistant.core import Context, CoreState, callback
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.template import Template
 from homeassistant.setup import async_setup_component
 from homeassistant.util import slugify
 
 from . import compat
 from .clock import Clock
-from .dummies import KINDS
+from .dummies import KINDS, effect
 
 BOOT = timedelta(minutes=10)
 EVENT_AUTOMATION = "automation_triggered"
+STANDINS = Path(__file__).parent / "standins"
+# Answers with the shape templates expect, for services scenarios say nothing about.
+ANSWERS = {
+    "weather.get_forecasts": lambda ids: {i: {"forecast": []} for i in ids},
+    "recorder.get_statistics": lambda ids: {"statistics": {}},
+}
 
 
 class Recorder:
@@ -47,6 +59,8 @@ class Log(logging.Handler):
         self.recorder = recorder
 
     def emit(self, record):
+        if record.name == "homeassistant.loader" and "custom integration" in record.getMessage():
+            return  # our own stand-ins
         self.recorder.add("log", level=record.levelname.lower(), logger=record.name, text=record.getMessage())
 
 
@@ -77,9 +91,12 @@ class Home:
         self.recorder = Recorder(self.clock)
         self.hass, self.dummies, self.plain, self.failed, self.patches = None, {}, {}, [], []
         self.own = set()  # contexts of the tester's own actions
+        self.answers, self.rules, self.loaded = {}, [], set()
         self.temp = tempfile.TemporaryDirectory(prefix="crashtest-")
 
-    async def start(self, given=None):
+    async def start(self, given=None, respond=None, react=None):
+        self.respond(respond or {})
+        self.rules = react or []
         folder = Path(self.temp.name).resolve()
         for name, text in self.snapshot["files"].items():
             path = (folder / name).resolve()
@@ -97,16 +114,22 @@ class Home:
         hass.bus.async_listen(EVENT_AUTOMATION, self._on_automation)
         self._patch(compat.no_server())
 
+        if "mqtt" in json.dumps(self.logic, default=str):
+            shutil.copytree(STANDINS, folder / "custom_components")
+            sys.path.insert(0, str(folder))
         # Computed sensors first: `sun` or `template` would load `sensor` without them.
         for domain in ("homeassistant", "persistent_notification", *KINDS, "sun"):
             await self._setup(domain, {domain: self.logic[domain]} if domain in self.logic else {})
         await self._add_dummies(given or {})
+        if (folder / "custom_components").exists():
+            await self._setup("mqtt", {})
         # Automations last, once everything they look at exists.
         for domain in sorted(self.logic, key=lambda d: (d in ("script", "automation"), d == "automation", d)):
             if domain not in KINDS:
                 await self._setup(domain, {domain: self.logic[domain]})
         await self.clock.settle()
-        self._patch(compat.stub_services(hass, {*hass.services.async_services(), *KINDS} - {"notify"}))
+        self.loaded = {*hass.services.async_services(), *KINDS} - {"notify"}
+        self._patch(compat.intercept_services(hass, self._intercept))
 
         # HA's own start sequence arms the automations. It may wait on timers.
         starting = hass.async_create_background_task(hass.async_start(), "start")
@@ -135,18 +158,80 @@ class Home:
             raise ValueError(f"computed by your config, set its sources instead: {sorted(clash)}")
         by_domain = {}
         for entity_id in sorted({*self.snapshot["dummies"], *given} - provided):
-            domain = entity_id.split(".")[0]
+            domain, spec = entity_id.split(".")[0], self.snapshot["dummies"].get(entity_id, {})
             if domain in KINDS:
-                dummy = KINDS[domain](entity_id, self.snapshot["dummies"].get(entity_id, {}))
+                dummy = KINDS[domain](entity_id, spec)
+                if "state" in spec:
+                    try:
+                        dummy.become({"state": spec["state"], **spec.get("attributes", {})})
+                    except ValueError:
+                        pass  # a state this dummy cannot have: it stays unknown
                 if entity_id in given:
                     dummy.become(given[entity_id])
                 by_domain.setdefault(domain, []).append(dummy)
                 self.dummies[entity_id] = dummy
             else:
-                self.plain[entity_id] = str(given.get(entity_id, "unknown"))
-                self.hass.states.async_set(entity_id, self.plain[entity_id])
+                self.plain[entity_id] = (str(spec.get("state", "unknown")), spec.get("attributes", {}))
+                self._write_plain(entity_id, given.get(entity_id, {}))
         for domain, entities in by_domain.items():
             await compat.add_entities(self.hass, domain, entities)
+        areas = {e: d.spec["area"] for e, d in self.dummies.items() if d.spec.get("area")}
+        await compat.put_in_areas(self.hass, self.snapshot.get("areas", {}), areas)
+
+    def _write_plain(self, entity_id, value):
+        state, attributes = self.plain[entity_id]
+        if isinstance(value, dict):
+            attributes = {**attributes, **{k: v for k, v in value.items() if k != "state"}}
+            value = value.get("state", state)
+        if value != STATE_UNAVAILABLE:  # the last real state is kept for later
+            self.plain[entity_id] = (str(value), attributes)
+        self.hass.states.async_set(entity_id, str(value), attributes)
+
+    def _write(self, entity_id, value):
+        if entity_id in self.dummies:
+            self.dummies[entity_id].become(value)
+            self.dummies[entity_id].write()
+        elif entity_id in self.plain:
+            self._write_plain(entity_id, value)
+        else:
+            raise ValueError(f"{entity_id} is not a dummy: computed by your config, or unknown")
+
+    # --- actions ---------------------------------------------------------------
+    async def _intercept(self, domain, service, data, context, wants_answer):
+        """Integrations that are not loaded: actions recorded, never sent.
+
+        A missing service of a domain that *is* loaded stays an error: that is
+        a typo in the config, exactly what a test should catch.
+        """
+        action = f"{domain}.{service}"
+        ids = data.get("entity_id") or []
+        ids = ids if isinstance(ids, list) else [i.strip() for i in str(ids).split(",")]
+        on_plain = bool(ids) and all(i in self.plain for i in ids)
+        if domain in ("script", "automation") or (
+                action not in self.answers and not on_plain and (domain in self.loaded)):
+            return False, None
+        answer = dict(self.answers.get(action) or {})
+        if domain in self.loaded and not on_plain and "fail" not in answer:
+            return False, None
+        context = context or Context()
+        if context.id not in self.own:
+            self.recorder.add("call", context, action=action, data=data)
+        if after := answer.pop("after", None):
+            await asyncio.sleep(after)
+        if "fail" in answer:
+            raise HomeAssistantError(answer["fail"])
+        for entity_id in ids:
+            if entity_id in self.plain and self.hass.states.get(entity_id).state != STATE_UNAVAILABLE:
+                changed = effect(action, data, self.plain[entity_id][0])
+                if changed:
+                    self._write_plain(entity_id, {"state": changed[0], **changed[1]})
+        if not answer and action in ANSWERS:
+            answer = ANSWERS[action](ids)
+        return True, answer if wants_answer else None
+
+    def respond(self, answers):
+        """What a service answers from now on: data, `fail: message`, `after: seconds`."""
+        self.answers.update(answers)
 
     # --- recording. @callback, else HA uses threads and the order is lost ---
     @callback
@@ -161,6 +246,16 @@ class Home:
         before, after = old and old.state, new and new.state
         if before != after:
             self.recorder.add("state", event.context, entity_id=event.data["entity_id"], old=before, new=after)
+            for rule in self.rules:
+                if event.data["entity_id"] in rule["when"] and all(
+                        (s := self.hass.states.get(e)) and s.state == str(v) for e, v in rule["when"].items()):
+                    # Next turn of the loop: HA is still telling others about this state.
+                    self.hass.loop.call_soon(self._react, rule["set"])
+
+    @callback
+    def _react(self, values):
+        for entity_id, value in values.items():
+            self._write(entity_id, value)
 
     @callback
     def _on_automation(self, event):
@@ -170,18 +265,13 @@ class Home:
     # --- what a tester can do -------------------------------------------------
     async def set(self, entity_id, value):
         domain = entity_id.split(".")[0]
-        if entity_id in self.dummies:
-            self.dummies[entity_id].become(value)
-            self.dummies[entity_id].write()
-        elif entity_id in self.plain:
-            if value != STATE_UNAVAILABLE:
-                self.plain[entity_id] = str(value)
-            self.hass.states.async_set(entity_id, str(value))
+        if entity_id in self.dummies or entity_id in self.plain:
+            self._write(entity_id, value)
         elif domain.startswith("input_") and self.hass.states.get(entity_id):
             service, data = {
                 "input_boolean": (f"turn_{value}", {}),
                 "input_select": ("select_option", {"option": value}),
-                "input_datetime": ("set_datetime", {"datetime": value}),
+                "input_datetime": ("set_datetime", self._moment(entity_id, value)),
                 "input_button": ("press", {}),
             }.get(domain, ("set_value", {"value": value}))
             context = Context()
@@ -191,6 +281,15 @@ class Home:
         else:
             raise ValueError(f"{entity_id} is not a dummy: computed by your config, or unknown")
         await self.clock.settle()
+
+    def _moment(self, entity_id, value):
+        """"-2h" is two hours ago, "+30min" in thirty minutes."""
+        if isinstance(value, dict):
+            return {"timestamp": self.clock.now.timestamp() + value["from_now"]}
+        attributes = self.hass.states.get(entity_id).attributes
+        key = {(True, True): "datetime", (True, False): "date"}.get(
+            (attributes.get("has_date"), attributes.get("has_time")), "time")
+        return {key: value}
 
     async def lose(self, entity_id):
         if entity_id not in self.dummies and entity_id not in self.plain:
@@ -203,10 +302,20 @@ class Home:
             self.dummies[entity_id]._attr_available = True
             self.dummies[entity_id].write()
         elif entity_id in self.plain:
-            self.hass.states.async_set(entity_id, self.plain[entity_id])
+            self._write_plain(entity_id, {})
         else:
             raise ValueError(f"{entity_id} is not a dummy")
         await self.clock.settle()
+
+    async def message(self, topic, payload):
+        if "mqtt" not in self.hass.config.components:
+            raise ValueError("nothing in this config uses MQTT")
+        from custom_components.mqtt import deliver
+        deliver(self.hass, topic, payload)
+        await self.clock.settle()
+
+    def render(self, template):
+        return Template(template, self.hass).async_render(parse_result=False)
 
     async def fire(self, event_type, data=None):
         self.hass.bus.async_fire(event_type, data or {})

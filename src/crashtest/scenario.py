@@ -1,14 +1,16 @@
 """Play YAML scenarios. The result is a plain dict: the content of run.json."""
+import json
 import re
 from datetime import date, datetime
 
 import yaml
 
+from .rewrite import EVENT
 from .simulation import Simulation, SimulationError
 
 UNITS = {"s": 1, "min": 60, "m": 60, "h": 3600, "d": 86400}
 DURATION = r"(\d+(?:\.\d+)?)\s*(min|[smhd])"
-KEYS = {"scenario", "start", "time_zone", "given", "watch", "steps"}
+KEYS = {"scenario", "start", "time_zone", "given", "respond", "react", "watch", "steps"}
 
 
 class ScenarioError(ValueError):
@@ -26,14 +28,52 @@ def plain(value):
     """YAML reads a bare `on` as true, and dates as objects."""
     if isinstance(value, bool):
         return "on" if value else "off"
+    if isinstance(value, dict):  # attributes keep their type, only the state is text
+        return {k: plain(v) if k == "state" or isinstance(v, (date, datetime)) else v for k, v in value.items()}
+    if isinstance(value, list):
+        return [{k: str(v) for k, v in e.items()} for e in value]  # calendar events
     return str(value) if isinstance(value, (date, datetime)) else value
 
 
+def moments(values):
+    """`input_datetime.x: -2h` means two hours ago."""
+    found = {}
+    for entity_id, value in values.items():
+        value = plain(value)
+        if entity_id.startswith("input_datetime.") and re.match(r"[+-]", str(value)):
+            value = {"from_now": seconds(str(value)[1:]) * (-1 if str(value)[0] == "-" else 1)}
+        found[entity_id] = value
+    return found
+
+
+def answers(respond):
+    return {action: {k: seconds(v) if k == "after" else v for k, v in (answer or {}).items()}
+            for action, answer in (respond or {}).items()}
+
+
 def same(got, want):
+    """`want` is a value, or a text such as "> 3", "2..4" or "not on"."""
+    if isinstance(want, str) and got is not None:
+        if want.startswith("not "):
+            return not same(got, want[4:])
+        if found := re.fullmatch(r"(>=|<=|>|<)\s*(-?[\d.]+)", want):
+            number = as_number(got)
+            limit = float(found[2])
+            return number is not None and {">": number > limit, "<": number < limit,
+                                           ">=": number >= limit, "<=": number <= limit}[found[1]]
+        if found := re.fullmatch(r"(-?\d+(?:\.\d+)?)\.\.(-?\d+(?:\.\d+)?)", want):
+            number = as_number(got)
+            return number is not None and float(found[1]) <= number <= float(found[2])
+    if (number := as_number(got)) is not None and as_number(want) is not None:
+        return number == as_number(want)
+    return got == str(want)
+
+
+def as_number(value):
     try:
-        return float(got) == float(want)
+        return float(value)
     except (TypeError, ValueError):
-        return got == str(want)
+        return None
 
 
 def listed(value):
@@ -48,7 +88,7 @@ def matches(call, want):
         if key == "entity_id":
             if value not in listed(got):
                 return False
-        elif key != "action" and str(value).lower() not in str(got).lower():
+        elif key not in ("action", "times") and str(value).lower() not in str(got).lower():
             return False
     return True
 
@@ -80,7 +120,7 @@ class Player:
                            "events": [at, len(self.sim.events)], "checks": checks})
 
     def set(self, values):
-        self.sim.ask(do="set", values={k: plain(v) for k, v in values.items()})
+        self.sim.ask(do="set", values=moments(values))
 
     def lose(self, entities):
         self.sim.ask(do="lose", entities=listed(entities))
@@ -99,6 +139,18 @@ class Player:
     def event(self, event):
         self.sim.ask(do="event", type=event["type"], data=event.get("data"))
 
+    def mqtt(self, message):
+        payload = message.get("payload", "")
+        self.sim.ask(do="mqtt", topic=message["topic"],
+                     payload=payload if isinstance(payload, str) else json.dumps(payload))
+
+    def device(self, trigger):
+        """A device trigger with no entity behind: a button pressed twice."""
+        self.sim.ask(do="event", type=EVENT, data=trigger)
+
+    def respond(self, respond):
+        self.sim.ask(do="respond", answers=answers(respond))
+
     def forget_calls(self, _):
         self.since = len(self.sim.events)
 
@@ -108,10 +160,18 @@ class Player:
                  "got": "missing" if state is None else state}
                 for (e, want), state in zip(values.items(), got, strict=True)]
 
+    def expect_template(self, values):
+        got = self.sim.ask(do="render", templates=list(values))
+        return [{"text": f"{t} is {plain(want)}", "ok": same(result, plain(want)), "got": result}
+                for (t, want), result in zip(values.items(), got, strict=True)]
+
     def _called(self, want, expected):
         want = {"action": want} if isinstance(want, str) else want
         calls = [e for e in self.sim.events[self.since:] if e["kind"] == "call" and matches(e, want)]
-        details = " ".join(f"{k}={v}" for k, v in want.items() if k != "action")
+        details = " ".join(f"{k}={v}" for k, v in want.items() if k not in ("action", "times"))
+        if expected and "times" in want:
+            return [{"text": f"called {want['times']} time(s): {want['action']} {details}".rstrip(),
+                     "ok": len(calls) == want["times"], "got": f"{len(calls)} call(s)"}]
         return [{"text": f"{'called' if expected else 'not called'}: {want['action']} {details}".rstrip(),
                  "ok": bool(calls) == expected, "got": f"{len(calls)} call(s)"}]
 
@@ -122,8 +182,8 @@ class Player:
         return self._called(want, False)
 
 
-STEPS = {"set", "lose", "restore", "wait", "until", "event", "forget_calls",
-         "expect", "expect_called", "expect_not_called"}
+STEPS = {"set", "lose", "restore", "wait", "until", "event", "mqtt", "device", "respond", "forget_calls",
+         "expect", "expect_template", "expect_called", "expect_not_called"}
 
 
 def play(snapshot, scenario, timeout=120):
@@ -133,7 +193,10 @@ def play(snapshot, scenario, timeout=120):
     sim = player = None
     try:
         devices = {k: v for k, v in given.items() if not k.startswith("input_")}
-        sim = Simulation(snapshot, str(scenario["start"]), devices, scenario.get("time_zone"), timeout)
+        react = [{part: {k: plain(v) for k, v in rule[part].items()} for part in ("when", "set")}
+                 for rule in scenario.get("react") or []]
+        sim = Simulation(snapshot, str(scenario["start"]), devices, scenario.get("time_zone"), timeout,
+                         answers(scenario.get("respond")), react)
         result.update(home=sim.summary, boot=sim.boot)
         player = Player(sim, given)
         for step in scenario["steps"]:

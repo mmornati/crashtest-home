@@ -11,6 +11,7 @@ from pathlib import Path
 import yaml
 
 from . import devices
+from .rewrite import Rewriter
 
 # Kept real: they only hold logic. Everything else becomes a dummy.
 LOGIC = ("automation", "script", "scene", "template", "group", "utility_meter",
@@ -139,8 +140,15 @@ def export(config_dir) -> dict:
     saved = root / "crashtest" / "devices.json"
     known = devices.read(root) or (json.loads(saved.read_text(encoding="utf-8")) if saved.is_file() else
                                    {"time_zone": None, "helpers": {}, "entities": {}})
+    states = root / "crashtest" / "states.json"
+    states = json.loads(states.read_text(encoding="utf-8"))["states"] if states.is_file() else {}
     for domain, helpers in known["helpers"].items():
         logic[domain] = {**helpers, **logic.get(domain, {})}
+
+    rewriter = Rewriter(known, reader.warnings.append)
+    for domain in ("automation", "script"):
+        if domain in logic:
+            logic[domain] = rewriter.walk(logic[domain])
 
     texts = {}
     for folder, pattern in (("custom_templates", "*.jinja"), ("blueprints", "*.yaml")):
@@ -160,6 +168,10 @@ def export(config_dir) -> dict:
                 dummies.setdefault(entity_id, {})
     dummies.update({e: spec for e, spec in known["entities"].items() if e.split(".")[0] in ENTITY_DOMAINS})
 
+    for entity_id, saved in states.items():
+        if entity_id in dummies:
+            dummies[entity_id] = {**dummies[entity_id], **saved}
+
     version = root / ".HA_VERSION"
     return {
         "format": 1,
@@ -167,7 +179,7 @@ def export(config_dir) -> dict:
         # No coordinates on purpose: a snapshot may be shared.
         "time_zone": core.get("time_zone") or known["time_zone"],
         "logic": logic, "files": texts, "actions": sorted(actions),
-        "dummies": dict(sorted(dummies.items())), "warnings": reader.warnings,
+        "dummies": dict(sorted(dummies.items())), "areas": known.get("areas", {}), "warnings": reader.warnings,
     }
 
 

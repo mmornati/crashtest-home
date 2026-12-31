@@ -11,7 +11,7 @@ class SimulationError(Exception):
 
 
 class Simulation:
-    def __init__(self, snapshot, start, given=None, time_zone=None, timeout=120):
+    def __init__(self, snapshot, start, given=None, time_zone=None, timeout=120, respond=None, react=None):
         self.timeout, self.events, self.time = timeout, [], None
         self.process = subprocess.Popen(
             [sys.executable, "-m", "crashtest.engine.worker"], encoding="utf-8",
@@ -22,7 +22,8 @@ class Simulation:
         self.selector.register(self.process.stderr, selectors.EVENT_READ, "err")
         self.stderr = []
         try:
-            self.summary = self.ask(snapshot=snapshot, start=start, given=given or {}, time_zone=time_zone)
+            self.summary = self.ask(snapshot=snapshot, start=start, given=given or {}, time_zone=time_zone,
+                                    respond=respond, react=react)
         except BaseException:
             self.close()
             raise

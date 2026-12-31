@@ -17,7 +17,7 @@ from .home import Home
 async def handle(home, request):
     do = request["do"]
     if do == "start":
-        return await home.start(request.get("given"))
+        return await home.start(request.get("given"), request.get("respond"), request.get("react"))
     if do == "set":
         for entity_id, value in request["values"].items():
             await home.set(entity_id, value)
@@ -30,6 +30,12 @@ async def handle(home, request):
         await home.clock.until(request["hour"], request["minute"])
     elif do == "event":
         await home.fire(request["type"], request.get("data"))
+    elif do == "mqtt":
+        await home.message(request["topic"], request["payload"])
+    elif do == "respond":
+        home.respond(request["answers"])
+    elif do == "render":
+        return [home.render(t) for t in request["templates"]]
     elif do == "get":
         states = [home.hass.states.get(e) for e in request["entities"]]
         return [s.state if s else None for s in states]

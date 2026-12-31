@@ -1,0 +1,41 @@
+name: CrashTest Home
+description: Run your real Home Assistant automations against fake devices, before you merge.
+branding: {icon: home, color: orange}
+inputs:
+  config:
+    description: The Home Assistant config directory
+    default: .
+  scenarios:
+    description: A scenario file or a directory of them, relative to the config directory
+    default: crashtest/scenarios
+  ha-version:
+    description: Home Assistant version. Default, the one in .HA_VERSION
+    default: ""
+  image:
+    description: Image to run, without its tag
+    default: ghcr.io/mmornati/crashtest-home
+outputs:
+  report:
+    description: Directory with report.html, junit.xml, summary.md and the run.json files
+    value: ${{ steps.run.outputs.report }}
+runs:
+  using: composite
+  steps:
+    - id: run
+      shell: bash
+      env:
+        CONFIG: ${{ inputs.config }}
+        SCENARIOS: ${{ inputs.scenarios }}
+        VERSION: ${{ inputs.ha-version }}
+        IMAGE: ${{ inputs.image }}
+      run: |
+        version=${VERSION:-$(cat "$CONFIG/.HA_VERSION" 2>/dev/null || echo stable)}
+        out=$(mktemp -d "$RUNNER_TEMP/crashtest.XXXXXX")
+        echo "report=$out" >> "$GITHUB_OUTPUT"
+        status=0
+        # No network, read-only config: a test must never reach the real home.
+        docker run --rm --network none \
+          -v "$(cd "$CONFIG" && pwd):/config:ro" -v "$out:/out" \
+          "$IMAGE:$version" run /config "/config/$SCENARIOS" --report /out || status=$?
+        cat "$out/summary.md" >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+        exit $status

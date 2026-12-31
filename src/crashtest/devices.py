@@ -30,14 +30,15 @@ def read(config_dir) -> dict | None:
     if not registry:
         return None
     areas = {a["id"]: a["name"] for a in storage(root, "core.area_registry").get("areas", [])}
-    device_area = {d["id"]: d.get("area_id") for d in storage(root, "core.device_registry").get("devices", [])}
+    registered = storage(root, "core.device_registry").get("devices", [])
+    device_area = {d["id"]: d.get("area_id") for d in registered}
     entities = {}
     for e in registry["entities"]:
         if e.get("disabled_by"):
             continue
         entities[e["entity_id"]] = {k: v for k, v in {
             "name": e.get("name") or e.get("original_name"), "platform": e.get("platform"),
-            "area": areas.get(e.get("area_id") or device_area.get(e.get("device_id"))),
+            "area": e.get("area_id") or device_area.get(e.get("device_id")),
             "device_class": e.get("device_class") or e.get("original_device_class"),
             "unit": e.get("unit_of_measurement"),
             "capabilities": kept(e.get("capabilities") or {}, CAPABILITIES)}.items() if v}
@@ -48,5 +49,9 @@ def read(config_dir) -> dict | None:
             # `initial` text could be anything typed in a box: left out.
             fields = [f for f in HELPER_FIELDS if not (domain == "input_text" and f == "initial")]
             helpers[domain] = {i["id"]: kept(i, fields) for i in sorted(items, key=lambda i: i["id"])}
+    # Random ids made up by HA: device triggers point at them.
+    ids = {e["id"]: e["entity_id"] for e in registry["entities"] if e.get("id") and e["entity_id"] in entities}
     return {"format": 1, "time_zone": storage(root, "core.config").get("time_zone"),
-            "helpers": helpers, "entities": dict(sorted(entities.items()))}
+            "areas": areas, "helpers": helpers, "entities": dict(sorted(entities.items())),
+            "ids": ids,
+            "devices": {d["id"]: d.get("name_by_user") or d.get("name") for d in registered}}

@@ -1,0 +1,1 @@
+{"domain": "mqtt", "name": "MQTT stand-in (CrashTest Home)", "version": "1.0.0", "codeowners": [], "dependencies": [], "documentation": "", "integration_type": "service", "iot_class": "calculated", "requirements": []}

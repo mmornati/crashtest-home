@@ -2,7 +2,7 @@
 from unittest.mock import patch
 
 from homeassistant import auth, bootstrap, config_entries, loader
-from homeassistant.core import HomeAssistant, SupportsResponse
+from homeassistant.core import HomeAssistant
 from homeassistant.core_config import async_process_ha_core_config
 from homeassistant.helpers.entity_component import DATA_INSTANCES
 
@@ -33,20 +33,28 @@ def no_server():
     return patch("homeassistant.components.http.server.HomeAssistantHTTP.start", start)
 
 
-def stub_services(hass, loaded):
-    """Services of integrations that are not loaded: accepted, never sent.
-
-    A missing service of a domain that *is* loaded stays an error: that is a
-    typo in the config, exactly what a test should catch.
-    """
+def intercept_services(hass, handle):
+    """Give `handle(domain, service, data, target, context, wants_answer)` a look at
+    every action first. It returns (True, answer) when it took care of it."""
     services = type(hass.services)
     real = services.async_call
 
-    async def stub(call):
-        return {} if call.return_response else None
-
-    async def async_call(registry, domain, service, *args, **kwargs):
-        if domain not in loaded and not registry.has_service(domain, service):
-            registry.async_register(domain, service, stub, supports_response=SupportsResponse.OPTIONAL)
-        return await real(registry, domain, service, *args, **kwargs)
+    async def async_call(registry, domain, service, service_data=None, blocking=False, context=None,
+                         target=None, return_response=False):
+        taken, answer = await handle(domain, service, {**(service_data or {}), **(target or {})}, context,
+                                     return_response)
+        if taken:
+            return answer
+        return await real(registry, domain, service, service_data, blocking, context, target, return_response)
     return patch.object(services, "async_call", async_call)
+
+
+async def put_in_areas(hass, areas, entities):
+    """`target: {area_id: ...}` and area templates work on the dummies too."""
+    from homeassistant.helpers import area_registry, entity_registry
+    registry, known = area_registry.async_get(hass), entity_registry.async_get(hass)
+    ids = {area: registry.async_create(name).id for area, name in areas.items()}
+    for entity_id, area in entities.items():
+        if area in ids and known.async_get(entity_id):
+            known.async_update_entity(entity_id, area_id=ids[area])
+    return {area: made for area, made in ids.items() if area != made}
