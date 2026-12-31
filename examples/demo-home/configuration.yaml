@@ -1,0 +1,26 @@
+# A tiny home with a classic bug: see ../scenarios/heater.yaml
+input_number:
+  target: {name: Target, min: 5, max: 25, step: 0.5, initial: 19}
+
+automation:
+  - id: heater_on
+    alias: Heater on when cold for 10 minutes
+    triggers:
+      - trigger: numeric_state
+        entity_id: sensor.living_room_temperature
+        below: input_number.target
+        for: "00:10:00"
+    actions:
+      - action: switch.turn_on
+        target: {entity_id: switch.heater}
+  - id: heater_off
+    alias: Heater off when warm
+    triggers:
+      - trigger: numeric_state
+        entity_id: sensor.living_room_temperature
+        above: input_number.target
+    actions:
+      - action: switch.turn_off
+        target: {entity_id: switch.heater}
+      - action: notify.my_phone
+        data: {message: "Warm enough, heater off"}

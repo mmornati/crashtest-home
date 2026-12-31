@@ -1,0 +1,21 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "crashtest-home"
+version = "0.0.1"
+description = "Break your smart home before it breaks on you: run your real Home Assistant automations against fake devices and a fake clock."
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = ["PyYAML"]
+
+[project.optional-dependencies]
+# Pin homeassistant to the version you run in production.
+run = ["homeassistant", "time-machine", "numpy"]
+
+[project.scripts]
+crashtest = "crashtest.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/crashtest"]

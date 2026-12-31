@@ -1,0 +1,5 @@
+# Exported homes and personal scenarios describe a real house: never publish.
+local/
+*.home.json
+__pycache__/
+.venv/

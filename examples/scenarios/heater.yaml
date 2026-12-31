@@ -1,0 +1,24 @@
+- scenario: Cold for 10 minutes, the heater starts, then stops when warm
+  start: 2026-01-10 18:00:00
+  given: {sensor.living_room_temperature: 21}
+  steps:
+    - set: {sensor.living_room_temperature: 17}
+    - wait: 9min
+    - expect: {switch.heater: off}
+    - wait: 2min
+    - expect: {switch.heater: on}
+    - set: {sensor.living_room_temperature: 20}
+    - expect: {switch.heater: off}
+    - expect_called: {action: notify.my_phone, message: heater off}
+
+# Nothing turns the heater off when its sensor dies. This one fails, on purpose.
+- scenario: The sensor dies while heating, the heater must not run all night
+  start: 2026-01-10 18:00:00
+  given: {sensor.living_room_temperature: 21}
+  steps:
+    - set: {sensor.living_room_temperature: 17}
+    - wait: 11min
+    - expect: {switch.heater: on}
+    - lose: sensor.living_room_temperature
+    - wait: 8h
+    - expect: {switch.heater: off}
