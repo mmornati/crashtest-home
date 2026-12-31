@@ -1,0 +1,50 @@
+{
+ "format": 1,
+ "states": {
+  "sensor.living_room_temperature": {
+   "state": "20.5"
+  },
+  "switch.heater": {
+   "state": "off"
+  },
+  "light.living_room": {
+   "state": "off"
+  },
+  "cover.living_room_shutter": {
+   "state": "open"
+  },
+  "media_player.living_room": {
+   "state": "idle"
+  },
+  "vacuum.robot": {
+   "state": "docked"
+  },
+  "binary_sensor.hall_motion": {
+   "state": "off"
+  },
+  "light.hall": {
+   "state": "off"
+  },
+  "lock.front_door": {
+   "state": "unlocked"
+  },
+  "sensor.cellar_humidity": {
+   "state": "78"
+  },
+  "switch.dehumidifier": {
+   "state": "off"
+  },
+  "binary_sensor.cellar_leak": {
+   "state": "off"
+  },
+  "valve.main_water": {
+   "state": "open"
+  },
+  "sensor.grid_power": {
+   "state": "450"
+  },
+  "sensor.wind_speed": {
+   "state": "12"
+  }
+ }
+}

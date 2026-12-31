@@ -1,26 +1,20 @@
-# A tiny home with a classic bug: see ../scenarios/heater.yaml
-input_number:
-  target: {name: Target, min: 5, max: 25, step: 0.5, initial: 19}
+# A small home with a few classic bugs. Its scenarios are in crashtest/scenarios.
+homeassistant:
+  time_zone: Europe/Paris
 
-automation:
-  - id: heater_on
-    alias: Heater on when cold for 10 minutes
-    triggers:
-      - trigger: numeric_state
-        entity_id: sensor.living_room_temperature
-        below: input_number.target
-        for: "00:10:00"
-    actions:
-      - action: switch.turn_on
-        target: {entity_id: switch.heater}
-  - id: heater_off
-    alias: Heater off when warm
-    triggers:
-      - trigger: numeric_state
-        entity_id: sensor.living_room_temperature
-        above: input_number.target
-    actions:
-      - action: switch.turn_off
-        target: {entity_id: switch.heater}
-      - action: notify.my_phone
-        data: {message: "Warm enough, heater off"}
+input_number:
+  target: {name: Target temperature, min: 5, max: 25, step: 0.5, initial: 19}
+input_boolean:
+  guests: {name: Guests}
+
+template:
+- binary_sensor:
+  - name: Solar surplus
+    unique_id: solar_surplus
+    default_entity_id: binary_sensor.solar_surplus
+    delay_on: "00:05:00"
+    delay_off: "00:10:00"
+    availability: "{{ has_value('sensor.grid_power') }}"
+    state: "{{ states('sensor.grid_power') | float < -300 }}"
+
+automation: !include automations.yaml

@@ -1,0 +1,100 @@
+{
+ "format": 1,
+ "time_zone": "Europe/Paris",
+ "areas": {
+  "living_room": "Living room",
+  "hall": "Hall",
+  "cellar": "Cellar",
+  "outside": "Outside"
+ },
+ "helpers": {},
+ "ids": {},
+ "devices": {},
+ "entities": {
+  "binary_sensor.cellar_leak": {
+   "name": "Leak sensor",
+   "platform": "zha",
+   "area": "cellar",
+   "device_class": "moisture"
+  },
+  "binary_sensor.hall_motion": {
+   "name": "Motion",
+   "platform": "zha",
+   "area": "hall",
+   "device_class": "motion"
+  },
+  "cover.living_room_shutter": {
+   "name": "Shutter",
+   "platform": "zha",
+   "area": "living_room"
+  },
+  "light.hall": {
+   "name": "Light",
+   "platform": "hue",
+   "area": "hall"
+  },
+  "light.living_room": {
+   "name": "Ceiling light",
+   "platform": "hue",
+   "area": "living_room"
+  },
+  "lock.front_door": {
+   "name": "Front door",
+   "platform": "zwave_js",
+   "area": "hall"
+  },
+  "media_player.living_room": {
+   "name": "Speaker",
+   "platform": "cast",
+   "area": "living_room"
+  },
+  "sensor.cellar_humidity": {
+   "name": "Humidity",
+   "platform": "zha",
+   "area": "cellar",
+   "unit": "%",
+   "device_class": "humidity"
+  },
+  "sensor.grid_power": {
+   "name": "Grid power",
+   "platform": "p1",
+   "area": "outside",
+   "unit": "W",
+   "device_class": "power"
+  },
+  "sensor.living_room_temperature": {
+   "name": "Temperature",
+   "platform": "zha",
+   "area": "living_room",
+   "unit": "°C",
+   "device_class": "temperature"
+  },
+  "sensor.wind_speed": {
+   "name": "Wind",
+   "platform": "netatmo",
+   "area": "outside",
+   "unit": "km/h",
+   "device_class": "wind_speed"
+  },
+  "switch.dehumidifier": {
+   "name": "Dehumidifier",
+   "platform": "zha",
+   "area": "cellar"
+  },
+  "switch.heater": {
+   "name": "Heater",
+   "platform": "zha",
+   "area": "living_room"
+  },
+  "vacuum.robot": {
+   "name": "Vacuum",
+   "platform": "roborock",
+   "area": "living_room"
+  },
+  "valve.main_water": {
+   "name": "Main water valve",
+   "platform": "zwave_js",
+   "area": "cellar"
+  }
+ }
+}

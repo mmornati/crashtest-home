@@ -1,0 +1,27 @@
+- scenario: Free solar power dries the cellar
+  start: 2026-06-15 12:00:00
+  steps:
+  - set: {sensor.grid_power: -1500}
+  - wait: 4min
+  - expect: {switch.dehumidifier: off}
+  - wait: 2min
+  - expect: {switch.dehumidifier: on}
+
+# Fails: this is a real bug of this home. See automations.yaml.
+- scenario: The meter drops out for a minute, the dehumidifier comes back
+  start: 2026-06-15 12:00:00
+  steps:
+  - set: {sensor.grid_power: -1500}
+  - wait: 6min
+  - lose: sensor.grid_power
+  - wait: 1min
+  - restore: sensor.grid_power
+  - wait: 1h
+  - expect: {binary_sensor.solar_surplus: on, switch.dehumidifier: on}
+
+- scenario: A leak closes the water and tells me
+  start: 2026-06-15 12:00:00
+  steps:
+  - set: {binary_sensor.cellar_leak: on}
+  - expect: {valve.main_water: closed}
+  - expect_called: {action: notify.my_phone, title: water, times: 1}

@@ -1,0 +1,54 @@
+name: Images
+# One image per Home Assistant version: ghcr.io/<owner>/crashtest-home:<ha version>.
+# Every day for a version that just came out, and all of them again on a release of ours.
+on:
+  release:
+    types: [published]
+  schedule:
+    - cron: "41 5 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  versions:
+    runs-on: ubuntu-latest
+    outputs:
+      list: ${{ steps.list.outputs.list }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: list
+        run: echo "list=$(python3 docker/versions.py)" >> "$GITHUB_OUTPUT"
+        env:
+          IMAGE: ${{ github.repository_owner }}/crashtest-home
+          ALL: ${{ github.event_name != 'schedule' }}
+  build:
+    needs: versions
+    if: needs.versions.outputs.list != '[]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      max-parallel: 3
+      matrix:
+        version: ${{ fromJSON(needs.versions.outputs.list) }}
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/crashtest-home
+      VERSION: ${{ matrix.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build --build-arg "HA_VERSION=$VERSION" -f docker/Dockerfile -t "$IMAGE:$VERSION" .
+      - name: Never publish an image that does not work
+        run: |
+          docker run --rm --network none -v "$PWD/examples/demo-home:/config:ro" "$IMAGE:$VERSION" \
+            run /config /config/crashtest/scenarios | tee out.txt || true
+          grep -q '^4/5 scenarios passed' out.txt
+      - run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE:$VERSION"
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}

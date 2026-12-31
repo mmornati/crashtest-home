@@ -1,6 +1,9 @@
-import pytest
+from pathlib import Path
 
-from crashtest.scenario import ScenarioError, load, plain, same, seconds
+import pytest
+import yaml
+
+from crashtest.scenario import KEYS, STEPS, ScenarioError, load, plain, same, seconds
 
 
 @pytest.mark.parametrize(("text", "expected"), [("30s", 30), ("10min", 600), ("1h30min", 5400), ("2 h", 7200), ("1.5h", 5400)])
@@ -29,3 +32,14 @@ def test_bad_files_are_refused(tmp_path, text):
     path.write_text(text)
     with pytest.raises(ScenarioError):
         load(path)
+
+
+def test_schema_knows_every_step_and_the_examples_follow_it():
+    jsonschema = pytest.importorskip("jsonschema")
+    from crashtest import schema
+    assert set(schema.STEPS) == STEPS
+    assert set(schema.schema()["oneOf"][0]["properties"]) == KEYS
+    for path in Path(__file__).parent.parent.glob("examples/**/scenarios/*.yaml"):
+        jsonschema.validate(yaml.safe_load(path.read_text()), schema.schema())
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate({"scenario": "x", "start": "x", "steps": [{"explode": 1}]}, schema.schema())

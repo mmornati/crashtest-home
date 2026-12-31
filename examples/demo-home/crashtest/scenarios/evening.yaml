@@ -1,0 +1,17 @@
+- scenario: Cold for 10 minutes, the heater starts, then stops when warm
+  start: 2026-01-10 18:00:00
+  steps:
+  - set: {sensor.living_room_temperature: 17}
+  - wait: 9min
+  - expect: {switch.heater: off}
+  - wait: 2min
+  - expect: {switch.heater: on}
+  - set: {sensor.living_room_temperature: 20}
+  - expect: {switch.heater: off}
+
+- scenario: The house closes at 22:30
+  start: 2026-01-10 21:00:00
+  given: {light.living_room: on}
+  steps:
+  - until: "22:31"
+  - expect: {lock.front_door: locked, cover.living_room_shutter: closed, light.living_room: off}

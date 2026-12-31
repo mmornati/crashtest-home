@@ -3,30 +3,43 @@ on:
   pull_request:
   push:
     branches: [main]
+  schedule:
+    - cron: "17 4 * * 1" # Mondays: does the next Home Assistant still work?
 permissions:
   contents: read
 jobs:
   test:
+    strategy:
+      fail-fast: false
+      matrix:
+        homeassistant: ["", "--prerelease=allow"]
+        exclude:
+          - homeassistant: ${{ github.event_name != 'schedule' && '--prerelease=allow' || 'none' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: pip install uv
-      - run: uv venv --python 3.14 && uv pip install -e ".[run,dev]"
+      - name: Interface
+        working-directory: ui
+        run: npm ci && npm test && npm run build
+      - run: uv venv --python 3.14 && uv pip install $PRE -e ".[run,dev]"
+        env:
+          PRE: ${{ matrix.homeassistant }}
       - run: .venv/bin/ruff check .
       - run: .venv/bin/pytest -q
   image:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - run: docker build --build-arg HA_VERSION=stable -f docker/Dockerfile -t crashtest-home .
-      # One of the two demo scenarios is red on purpose.
+      # One of the five demo scenarios is red on purpose.
       - run: |
-          docker run --rm --network none -v "$PWD:/work:ro" crashtest-home \
-            run examples/demo-home examples/scenarios | tee out.txt || true
-          grep -q '^1/2 scenarios passed' out.txt
+          docker run --rm --network none -v "$PWD/examples/demo-home:/config:ro" crashtest-home \
+            run /config /config/crashtest/scenarios | tee out.txt || true
+          grep -q '^4/5 scenarios passed' out.txt

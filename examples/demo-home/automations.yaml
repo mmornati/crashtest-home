@@ -1,0 +1,66 @@
+- id: heater_on
+  alias: Heater on when cold for 10 minutes
+  triggers:
+  - {trigger: numeric_state, entity_id: sensor.living_room_temperature, below: input_number.target, for: "00:10:00"}
+  actions:
+  - {action: switch.turn_on, target: {entity_id: switch.heater}}
+
+# Bug: nothing turns the heater off when its sensor dies.
+- id: heater_off
+  alias: Heater off when warm
+  triggers:
+  - {trigger: numeric_state, entity_id: sensor.living_room_temperature, above: input_number.target}
+  actions:
+  - {action: switch.turn_off, target: {entity_id: switch.heater}}
+
+# Bug: after a glitch of the meter, the surplus goes from unavailable to on,
+# never from off to on. The dehumidifier stays off for the rest of the day.
+- id: dehumidifier_on
+  alias: Dehumidifier on with free solar power
+  triggers:
+  - {trigger: state, entity_id: binary_sensor.solar_surplus, from: "off", to: "on"}
+  conditions:
+  - {condition: numeric_state, entity_id: sensor.cellar_humidity, above: 70}
+  actions:
+  - {action: switch.turn_on, target: {entity_id: switch.dehumidifier}}
+- id: dehumidifier_off
+  alias: Dehumidifier off without solar power
+  triggers:
+  - {trigger: state, entity_id: binary_sensor.solar_surplus, from: "on"}
+  actions:
+  - {action: switch.turn_off, target: {entity_id: switch.dehumidifier}}
+
+- id: hall_light
+  alias: Hall light follows motion
+  mode: restart
+  triggers:
+  - {trigger: state, entity_id: binary_sensor.hall_motion, to: "on"}
+  actions:
+  - {action: light.turn_on, target: {entity_id: light.hall}, data: {brightness_pct: 60}}
+  - {wait_for_trigger: [{trigger: state, entity_id: binary_sensor.hall_motion, to: "off", for: "00:02:00"}]}
+  - {action: light.turn_off, target: {entity_id: light.hall}}
+
+- id: leak
+  alias: Water leak
+  triggers:
+  - {trigger: state, entity_id: binary_sensor.cellar_leak, to: "on"}
+  actions:
+  - {action: valve.close_valve, target: {entity_id: valve.main_water}}
+  - {action: notify.my_phone, data: {title: Water in the cellar, message: The main valve is closed.}}
+
+- id: night
+  alias: Close the house at 22:30
+  triggers:
+  - {trigger: time, at: "22:30:00"}
+  actions:
+  - {action: lock.lock, target: {entity_id: lock.front_door}}
+  - {action: cover.close_cover, target: {area_id: living_room}}
+  - {action: light.turn_off, target: {entity_id: [light.living_room, light.hall]}}
+
+- id: wind
+  alias: Shutters up in strong wind
+  triggers:
+  - {trigger: numeric_state, entity_id: sensor.wind_speed, above: 70}
+  actions:
+  - {action: cover.open_cover, target: {entity_id: cover.living_room_shutter}}
+  - {action: notify.my_phone, data: {title: Strong wind, message: "{{ states('sensor.wind_speed') }} km/h, shutters up."}}

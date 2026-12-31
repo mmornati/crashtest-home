@@ -1,0 +1,31 @@
+name: Demo
+# The report of the demo home, on GitHub Pages.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: pip install uv
+      - run: cd ui && npm ci && npm run build
+      - run: uv venv --python 3.14 && uv pip install -e ".[run]"
+      - run: |
+          .venv/bin/crashtest run examples/demo-home examples/demo-home/crashtest/scenarios --report out || true
+          mkdir site && cp out/report.html site/index.html
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+      - uses: actions/deploy-pages@v4

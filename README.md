@@ -1,100 +1,85 @@
 # CrashTest Home
 
-*Break your smart home before it breaks on you.*
+**Break your smart home before it breaks on you.**
 
-Runs your real Home Assistant automations, unmodified, in the real Home Assistant
-core, against fake devices ("dummies") and a clock you control. Lose a sensor,
-cross a threshold, jump four hours: see what your home does.
+CrashTest Home runs your real Home Assistant automations, unmodified, in the real
+Home Assistant core, against fake devices and a clock you control. Lose a sensor,
+cross a threshold, jump four hours: see what your home does, and why.
 
-**Status: prototype.** Not affiliated with Home Assistant.
+![A home in the simulator: the grid meter is lost, and the dehumidifier stops](docs/live.png)
+
+- **Explore** in the browser: break things, and follow each action back to its cause.
+- **Keep it** as a scenario, and play it on every pull request.
+- **Lose every device in turn** and find what breaks, or never recovers.
+- **Compare two versions** of your config: only the actions that change.
+
+Not affiliated with Home Assistant. Young project: expect rough edges.
 
 ## Try it
 
-Use the Python version your Home Assistant release needs (3.14 for 2026.12).
+With Docker, on the demo home of this repository:
 
 ```sh
-uv venv --python 3.14 && uv pip install -e ".[run,dev]" "homeassistant==2026.12.4"
-
-.venv/bin/crashtest run examples/demo-home examples/scenarios   # 1 passes, 1 fails on purpose
-.venv/bin/crashtest export /path/to/ha/config -o my.home.json   # your home, read-only
-.venv/bin/crashtest run my.home.json my-scenarios/
+docker run --rm -p 127.0.0.1:8321:8321 -v "$PWD/examples/demo-home:/config:ro" \
+  ghcr.io/mmornati/crashtest-home:2026.12.4 ui /config --host 0.0.0.0
 ```
 
-`run` also takes the config directory itself, which is what you want in CI. It
-exits with 1 when a scenario fails. `-v` adds state changes and HA warnings;
-`--record DIR` writes one `run.json` per scenario: every event, with the one that
-caused it.
+Then open http://127.0.0.1:8321. The image tag is the Home Assistant version: take
+yours. For your own home, replace the path by your config directory. It is only
+ever read, and `secrets.yaml` is never opened.
 
-### Your devices
-
-`.storage` knows your devices, but it holds tokens and is not in Git. Where Home
-Assistant runs, make a clean list and commit it as `crashtest/devices.json`:
+Without Docker, use the Python that your Home Assistant needs (3.14 for 2026.12):
 
 ```sh
-crashtest devices /config -o devices.json
+(cd ui && npm ci && npm run build)
+uv venv --python 3.14 && uv pip install -e ".[run]" "homeassistant==2026.12.4"
+.venv/bin/crashtest ui examples/demo-home --scenarios my-scenarios/
 ```
 
-It keeps names, areas, units and options. Never ids, addresses, tokens or
-coordinates. Without it, devices are guessed from the YAML.
+## A scenario
 
-### Docker
-
-`docker/Dockerfile` adds the engine to the official image of one HA version:
-
-```sh
-docker build --build-arg HA_VERSION=2026.12.4 -f docker/Dockerfile -t crashtest-home .
-docker run --rm --network none -v "$PWD:/work:ro" crashtest-home run examples/demo-home examples/scenarios
+```yaml
+- scenario: The meter drops out for a minute, the dehumidifier comes back
+  start: 2026-06-15 12:00:00
+  steps:
+  - set: {sensor.grid_power: -1500}
+  - wait: 6min
+  - lose: sensor.grid_power
+  - wait: 1min
+  - restore: sensor.grid_power
+  - wait: 1h
+  - expect: {switch.dehumidifier: on}
 ```
 
-`docker/check.sh` compares its runs with a recorded reference.
+`crashtest run <config> <scenarios>` plays them, at the same time, and exits with 1
+if one fails. [All the steps](docs/scenarios.md).
 
-## Develop
+## Commands
 
-```sh
-.venv/bin/ruff check . && .venv/bin/pytest
-```
-
-- `src/crashtest/engine/` runs inside Home Assistant, in its own process, because
-  the clock is changed for the whole process. `compat.py` holds everything that
-  leans on HA internals.
-- The rest needs no Home Assistant: `simulation.py` talks to that process,
-  `scenario.py` plays the YAML, `report/` shows the result.
-
-## Scenarios
-
-A file holds one scenario or a list. `watch: [word]` limits what is printed.
-
-| Step | Effect |
+| Command | What it does |
 |---|---|
-| `set: {entity: value}` | change a dummy or an `input_*` helper |
-| `lose: entity` / `restore: entity` | unavailable / back with its last value |
-| `wait: 1h30min` / `until: "05:30"` | move the clock, running every timer on the way |
-| `event: {type: x, data: {}}` | fire an event (a Zigbee button...) |
-| `expect: {entity: state}` | check a state |
-| `expect_called` / `expect_not_called` | check an action, with part of its data |
-| `forget_calls: true` | start counting calls again |
+| `crashtest ui` | your home in the browser |
+| `crashtest run` | play scenarios, with a report for people and one for CI |
+| `crashtest chaos` | lose the devices one by one |
+| `crashtest diff` | what changes between two versions of a config |
+| `crashtest devices` | make a clean list of your devices, to commit with your config |
+| `crashtest states` | read the current states, to start from them |
+| `crashtest day` | read a real day in the history, to play it again with `diff` |
+| `crashtest export` | the whole home in one file |
+| `crashtest schema` | JSON Schema of scenarios, for your editor |
 
-A dead sensor often keeps its last value for hours instead of becoming
-unavailable: for that one, just `wait` without setting it.
+## Is it a staging environment?
 
-## What is real, what is fake
+For the logic, yes: automations, scripts, templates and helpers, in the exact
+version you run. For the rest, no. It says nothing about radio problems, about an
+integration that changed, or about dashboards. [What is real and what is
+fake](docs/how-it-works.md).
 
-- **Real**: automations, scripts, templates, helpers, groups, timers, utility meters,
-  `min_max`, `trend`, `statistics`...
-- **Fake**: every device. Services of integrations that are not loaded are recorded,
-  never sent. No port is opened.
-- `export` never opens `secrets.yaml` and never writes to the config directory. The
-  snapshot still describes your home (entity names, automations): keep it private.
+## More
 
-## Known limits
+- [Scenarios](docs/scenarios.md)
+- [In CI, with a config in Git](docs/ci.md)
+- [How it works, and its limits](docs/how-it-works.md)
+- [Contributing](CONTRIBUTING.md)
 
-- MQTT, calendar and device triggers do not work yet.
-- Dummies in domains other than sensor, binary_sensor, switch, light, cover, climate,
-  number and select are plain states: services do not change them.
-- Devices start as `unknown` or `off`, unless the scenario says otherwise in `given`.
-- Helpers made in the UI are known, except template / group ones.
-- No physics: a running dehumidifier does not dry the cellar.
-
-## License
-
-Apache-2.0
+Apache-2.0.
