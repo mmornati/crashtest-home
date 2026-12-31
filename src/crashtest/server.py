@@ -121,7 +121,7 @@ async def live(request):
             start = order.get("start") or defaults["start"] or f"{datetime.now():%Y-%m-%d %H:%M:%S}"
             sim = Simulation(request.app[SNAPSHOT], start, order.get("given"), defaults["time_zone"])
             player = Player(sim, {})
-            return {"time": sim.time, "events": [], "started": True, "start": start, "home": sim.summary,
+            return {"time": sim.time, "events": sim.events, "start": start, "home": sim.summary,
                     "time_zone": defaults["time_zone"], "entities": sim.ask(do="everything")}
         if sim is None:
             raise SimulationError("not started")

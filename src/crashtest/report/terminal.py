@@ -1,6 +1,8 @@
 """A run, as text."""
 import json
 
+from ..scenario import plain
+
 
 def when(time):
     day, clock = time[:19].split("T")
@@ -10,7 +12,7 @@ def when(time):
 def describe(event):
     if event["kind"] == "call":
         data = event["data"]
-        target = data.get("entity_id") or data.get("title") or data.get("message") or ""
+        target = next((data[k] for k in ("entity_id", "area_id", "title", "message", "topic") if data.get(k)), "")
         target = ", ".join(target) if isinstance(target, list) else str(target)
         return f"-> {event['action']} {target[:90]}".rstrip()
     if event["kind"] == "automation":
@@ -55,5 +57,5 @@ def render(run, seconds, verbose=False):
 
 def brief(arg):
     if isinstance(arg, dict):
-        return ", ".join(f"{k} = {v}" for k, v in arg.items())
+        return ", ".join(f"{k} = {plain(v)}" for k, v in arg.items())
     return ", ".join(map(str, arg)) if isinstance(arg, list) else str(arg)

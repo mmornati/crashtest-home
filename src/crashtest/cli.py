@@ -27,7 +27,8 @@ def main(argv=None):
     r.add_argument("-v", "--verbose", action="store_true", help="also show state changes and HA warnings")
     r.add_argument("-j", "--jobs", type=int, default=0, help="scenarios played at once (default: one per CPU)")
     r.add_argument("--record", type=Path, metavar="DIR", help="write a run.json per scenario there")
-    r.add_argument("--report", type=Path, metavar="DIR", help="also write summary.md and junit.xml there")
+    r.add_argument("--report", type=Path, metavar="DIR", 
+                   help="write report.html, summary.md, junit.xml and the runs there")
     r.add_argument("--timeout", type=float, default=120, help="seconds before a stuck simulation is killed")
     u = sub.add_parser("ui", help="open your home in the browser, and break it")
     u.add_argument("home", type=Path, help="a HA config directory, or an exported .json")
@@ -54,6 +55,7 @@ def main(argv=None):
     f.add_argument("scenarios", type=Path, nargs="*")
     f.add_argument("--day", type=Path, help="also play this day.json on both")
     f.add_argument("--summary", type=Path, help="write the result as Markdown, for a pull request")
+    sub.add_parser("schema", help="print the JSON Schema of scenarios, for your editor")
     args = parser.parse_args(argv)
     return globals()[f"do_{args.command}"](args)
 
@@ -194,6 +196,12 @@ def do_diff(args):
     return 0
 
 
+def do_schema(args):
+    from .schema import schema
+    print(json.dumps(schema(), indent=1))
+    return 0
+
+
 def do_ui(args):
     from .server import serve
     serve(open_home(args.home), args.scenarios, args.start, args.time_zone, args.host, args.port)
@@ -203,7 +211,7 @@ def do_ui(args):
 def do_run(args):
     from importlib.metadata import version
 
-    from .report import junit, markdown
+    from .report import html, junit, markdown
     from .report.terminal import render
     from .scenario import load, play
     home = open_home(args.home)
@@ -229,6 +237,8 @@ def do_run(args):
         save_runs(runs, args.record or args.report / "runs")
     if args.report:
         (args.report / "summary.md").write_text(markdown.render(runs, running), encoding="utf-8")
+        if (page := html.render(runs, running)) is not None:
+            (args.report / "report.html").write_text(page, encoding="utf-8")
         (args.report / "junit.xml").write_text(junit.render(runs), encoding="utf-8")
     total, failed = len(runs), sum(not r["ok"] for r in runs)
     print(f"\n{total - failed}/{total} scenarios passed (HA {running})")

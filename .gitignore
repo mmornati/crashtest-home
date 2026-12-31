@@ -3,3 +3,7 @@ local/
 *.home.json
 __pycache__/
 .venv/
+node_modules/
+src/crashtest/ui/
+dist/
+transfer.tgz

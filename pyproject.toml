@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "crashtest-home"
-version = "0.0.1"
+version = "0.1.0"
 description = "Break your smart home before it breaks on you: run your real Home Assistant automations against fake devices and a fake clock."
 readme = "README.md"
 requires-python = ">=3.13"
@@ -16,10 +16,14 @@ dependencies = ["PyYAML"]
 # Pin homeassistant to the version you run in production.
 run = ["homeassistant", "time-machine", "numpy"]
 
-dev = ["pytest", "ruff"]
+dev = ["pytest", "ruff", "jsonschema", "playwright"]
 
 [project.scripts]
 crashtest = "crashtest.cli:main"
+
+[tool.hatch.build]
+# Built by `npm run build` in ui/, so not in Git, but needed in the package.
+artifacts = ["src/crashtest/ui/index.html"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/crashtest"]
@@ -31,6 +35,7 @@ line-length = 120
 select = ["E", "F", "I", "B", "UP"]
 
 [tool.ruff.lint.per-file-ignores]
+"src/crashtest/schema.py" = ["E501"]
 "tests/*" = ["E501"]
 
 [tool.pytest.ini_options]

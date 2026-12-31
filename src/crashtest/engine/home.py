@@ -171,7 +171,8 @@ class Home:
                 by_domain.setdefault(domain, []).append(dummy)
                 self.dummies[entity_id] = dummy
             else:
-                self.plain[entity_id] = (str(spec.get("state", "unknown")), spec.get("attributes", {}))
+                named = {"friendly_name": spec["name"]} if spec.get("name") else {}
+                self.plain[entity_id] = (str(spec.get("state", "unknown")), {**named, **spec.get("attributes", {})})
                 self._write_plain(entity_id, given.get(entity_id, {}))
         for domain, entities in by_domain.items():
             await compat.add_entities(self.hass, domain, entities)
