@@ -6,6 +6,7 @@ Each request {"do": ..., ...} gets one answer {"ok", "time", "events", "result"}
 import asyncio
 import json
 import os
+import random
 import sys
 from datetime import datetime
 
@@ -41,6 +42,8 @@ def main():
     # Anything HA prints goes to stderr: stdout only carries answers.
     out = os.fdopen(os.dup(1), "w", encoding="utf-8")
     os.dup2(2, 1)
+    # HA spreads its timers over a random fraction of a second.
+    random.seed(0)
     loop = VirtualLoop()
     asyncio.set_event_loop(loop)
     first = json.loads(sys.stdin.readline())

@@ -1,5 +1,6 @@
 """Drive a simulated home from outside its process. Needs no Home Assistant itself."""
 import json
+import os
 import selectors
 import subprocess
 import sys
@@ -14,6 +15,7 @@ class Simulation:
         self.timeout, self.events, self.time = timeout, [], None
         self.process = subprocess.Popen(
             [sys.executable, "-m", "crashtest.engine.worker"], encoding="utf-8",
+            env={**os.environ, "PYTHONHASHSEED": "0"},  # sets in the same order every time
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         self.selector = selectors.DefaultSelector()
         self.selector.register(self.process.stdout, selectors.EVENT_READ, "out")

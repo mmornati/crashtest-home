@@ -4,25 +4,50 @@ The event loop, datetime.now() and time.time() share it, so a 4-hour `delay:`
 or `for:` elapses exactly, in milliseconds, without touching the YAML.
 """
 import asyncio
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor, wait
 from datetime import UTC, datetime, timedelta
 
 import time_machine
 
 
 class VirtualLoop(asyncio.SelectorEventLoop):
+    """Virtual time, and threads whose results always come back in the same order.
+
+    HA does part of its work in threads. Their results are handed over one by
+    one, oldest first, and only once the loop has nothing else to do: which
+    thread was really the fastest no longer changes what happens.
+    """
+
     def __init__(self):
         self.virtual = 1000.0
-        self.jobs = set()
+        self.jobs = deque()
         super().__init__()
+        self.set_default_executor(ThreadPoolExecutor())
 
     def time(self):
         return self.virtual
 
     def run_in_executor(self, executor, func, *args):
-        future = super().run_in_executor(executor, func, *args)
-        self.jobs.add(future)
-        future.add_done_callback(self.jobs.discard)
+        future = self.create_future()
+        self.jobs.append(((executor or self._default_executor).submit(func, *args), future))
         return future
+
+    def _run_once(self):
+        if self.jobs and not self._ready:
+            job, future = self.jobs[0]
+            # A job may itself need the loop (run_coroutine_threadsafe): let it in.
+            while not job.done() and not self._ready:
+                wait([job], timeout=0.01)
+            if job.done():
+                self.jobs.popleft()
+                if not future.done():
+                    if error := job.exception():
+                        future.set_exception(error)
+                    else:
+                        future.set_result(job.result())
+                self.call_soon(lambda: None)  # never sleep for real
+        super()._run_once()
 
 
 class Clock:
@@ -42,10 +67,10 @@ class Clock:
         quiet = 0
         for _ in range(200_000):
             await asyncio.sleep(0)
-            if self.loop.jobs:
-                await asyncio.wait(set(self.loop.jobs), return_when=asyncio.FIRST_COMPLETED)
+            if self.loop._ready:
                 quiet = 0
-            elif self.loop._ready:
+            elif self.loop.jobs:
+                await asyncio.wait({self.loop.jobs[0][1]})
                 quiet = 0
             else:
                 quiet += 1

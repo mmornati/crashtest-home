@@ -133,7 +133,12 @@ automation:
 
 
 def test_same_input_same_run(home):
-    play = home(HEATER)
+    play = home(HEATER + """
+- {id: tick, alias: Tick, triggers: [{trigger: time_pattern, minutes: /5}], actions: [{action: notify.tick}]}
+sensor:
+- {platform: min_max, name: mean, type: mean, entity_ids: [sensor.a, sensor.b]}
+- {platform: statistics, name: stat, entity_id: sensor.a, state_characteristic: mean, sampling_size: 5}
+""")
     steps = "[{set: {sensor.temp: 15}}, {wait: 1h}, {expect: {switch.heater: on}}]"
     first, second = play(steps), play(steps)
     assert json.dumps(first, sort_keys=True) == json.dumps(second, sort_keys=True)
