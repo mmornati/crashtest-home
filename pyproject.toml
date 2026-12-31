@@ -8,14 +8,30 @@ version = "0.0.1"
 description = "Break your smart home before it breaks on you: run your real Home Assistant automations against fake devices and a fake clock."
 readme = "README.md"
 requires-python = ">=3.13"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 dependencies = ["PyYAML"]
 
 [project.optional-dependencies]
 # Pin homeassistant to the version you run in production.
 run = ["homeassistant", "time-machine", "numpy"]
 
+dev = ["pytest", "ruff"]
+
 [project.scripts]
 crashtest = "crashtest.cli:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/crashtest"]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["E501"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

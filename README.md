@@ -13,7 +13,7 @@ cross a threshold, jump four hours: see what your home does.
 Use the Python version your Home Assistant release needs (3.14 for 2026.12).
 
 ```sh
-uv venv --python 3.14 && uv pip install -e ".[run]" "homeassistant==2026.12.4"
+uv venv --python 3.14 && uv pip install -e ".[run,dev]" "homeassistant==2026.12.4"
 
 .venv/bin/crashtest run examples/demo-home examples/scenarios   # 1 passes, 1 fails on purpose
 .venv/bin/crashtest export /path/to/ha/config -o my.home.json   # your home, read-only
@@ -21,9 +21,48 @@ uv venv --python 3.14 && uv pip install -e ".[run]" "homeassistant==2026.12.4"
 ```
 
 `run` also takes the config directory itself, which is what you want in CI. It
-exits with 1 when a scenario fails.
+exits with 1 when a scenario fails. `-v` adds state changes and HA warnings;
+`--record DIR` writes one `run.json` per scenario: every event, with the one that
+caused it.
+
+### Your devices
+
+`.storage` knows your devices, but it holds tokens and is not in Git. Where Home
+Assistant runs, make a clean list and commit it as `crashtest/devices.json`:
+
+```sh
+crashtest devices /config -o devices.json
+```
+
+It keeps names, areas, units and options. Never ids, addresses, tokens or
+coordinates. Without it, devices are guessed from the YAML.
+
+### Docker
+
+`docker/Dockerfile` adds the engine to the official image of one HA version:
+
+```sh
+docker build --build-arg HA_VERSION=2026.12.4 -f docker/Dockerfile -t crashtest-home .
+docker run --rm --network none -v "$PWD:/work:ro" crashtest-home run examples/demo-home examples/scenarios
+```
+
+`docker/check.sh` compares its runs with a recorded reference.
+
+## Develop
+
+```sh
+.venv/bin/ruff check . && .venv/bin/pytest
+```
+
+- `src/crashtest/engine/` runs inside Home Assistant, in its own process, because
+  the clock is changed for the whole process. `compat.py` holds everything that
+  leans on HA internals.
+- The rest needs no Home Assistant: `simulation.py` talks to that process,
+  `scenario.py` plays the YAML, `report/` shows the result.
 
 ## Scenarios
+
+A file holds one scenario or a list. `watch: [word]` limits what is printed.
 
 | Step | Effect |
 |---|---|
@@ -52,7 +91,10 @@ unavailable: for that one, just `wait` without setting it.
 - MQTT, calendar and device triggers do not work yet.
 - Dummies in domains other than sensor, binary_sensor, switch, light, cover, climate,
   number and select are plain states: services do not change them.
-- Without `.storage` in the config directory, devices are guessed from the YAML: no
-  units, no real options, first state `unknown` or `off`.
-- Helpers made in the UI are read from `.storage`, except template / group ones.
+- Devices start as `unknown` or `off`, unless the scenario says otherwise in `given`.
+- Helpers made in the UI are known, except template / group ones.
 - No physics: a running dehumidifier does not dry the cellar.
+
+## License
+
+Apache-2.0

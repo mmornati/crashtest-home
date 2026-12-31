@@ -10,13 +10,14 @@ from pathlib import Path
 
 import yaml
 
+from . import devices
+
 # Kept real: they only hold logic. Everything else becomes a dummy.
 LOGIC = ("automation", "script", "scene", "template", "group", "utility_meter",
          "timer", "counter", "schedule", "input_boolean", "input_number",
          "input_select", "input_text", "input_datetime", "input_button")
 # Platforms of `sensor:` / `binary_sensor:` that only compute from other entities.
 LOGIC_PLATFORMS = {"min_max", "trend", "threshold", "derivative", "integration", "group", "statistics"}
-HELPERS = [d for d in LOGIC if d.startswith("input_") or d in ("timer", "counter", "schedule")]
 ENTITY_DOMAINS = (
     "alarm_control_panel binary_sensor button calendar camera climate cover device_tracker event fan "
     "humidifier image lawn_mower light lock media_player notify number person plant remote select sensor "
@@ -116,11 +117,6 @@ def entities(text):
     return [e for e in ENTITY.findall(text) if not VERBS.search(e)]
 
 
-def storage(root: Path, name: str):
-    path = root / ".storage" / name
-    return json.loads(path.read_text(encoding="utf-8"))["data"] if path.is_file() else None
-
-
 def export(config_dir) -> dict:
     root = Path(config_dir).resolve()
     reader = Reader(root)
@@ -139,11 +135,12 @@ def export(config_dir) -> dict:
                 if isinstance(c, dict) and c.get("platform") in LOGIC_PLATFORMS]
         if kept:
             logic[domain] = kept
-    # Helpers created in the UI live in .storage, not in YAML.
-    for domain in HELPERS:
-        for item in (storage(root, domain) or {}).get("items", []):
-            item = dict(item)
-            logic.setdefault(domain, {})[item.pop("id")] = item
+    # The live registry if it is there, else the file committed with the config.
+    saved = root / "crashtest" / "devices.json"
+    known = devices.read(root) or (json.loads(saved.read_text(encoding="utf-8")) if saved.is_file() else
+                                   {"time_zone": None, "helpers": {}, "entities": {}})
+    for domain, helpers in known["helpers"].items():
+        logic[domain] = {**helpers, **logic.get(domain, {})}
 
     texts = {}
     for folder, pattern in (("custom_templates", "*.jinja"), ("blueprints", "*.yaml")):
@@ -161,19 +158,14 @@ def export(config_dir) -> dict:
         if path.endswith(".jinja"):
             for entity_id in entities(re.sub(r"{#.*?#}", "", text, flags=re.S)):
                 dummies.setdefault(entity_id, {})
-    for e in (storage(root, "core.entity_registry") or {}).get("entities", []):
-        if not e.get("disabled_by") and e["entity_id"].split(".")[0] in ENTITY_DOMAINS:
-            dummies[e["entity_id"]] = {k: v for k, v in {
-                "name": e.get("name") or e.get("original_name"), "platform": e.get("platform"),
-                "device_class": e.get("device_class") or e.get("original_device_class"),
-                "unit": e.get("unit_of_measurement"), "capabilities": e.get("capabilities")}.items() if v}
+    dummies.update({e: spec for e, spec in known["entities"].items() if e.split(".")[0] in ENTITY_DOMAINS})
 
     version = root / ".HA_VERSION"
     return {
         "format": 1,
         "ha_version": version.read_text().strip() if version.is_file() else None,
         # No coordinates on purpose: a snapshot may be shared.
-        "time_zone": core.get("time_zone") or (storage(root, "core.config") or {}).get("time_zone"),
+        "time_zone": core.get("time_zone") or known["time_zone"],
         "logic": logic, "files": texts, "actions": sorted(actions),
         "dummies": dict(sorted(dummies.items())), "warnings": reader.warnings,
     }

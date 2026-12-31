@@ -59,6 +59,13 @@ class Clock:
         self.now = (self.zero + passed).astimezone(self.now.tzinfo)
         self.traveller.move_to(self.now)
 
+    async def until(self, hour: int, minute: int):
+        """The next time a wall clock shows hour:minute (and one second)."""
+        target = self.now.replace(hour=hour, minute=minute, second=0, microsecond=0, fold=0)
+        if target <= self.now:
+            target += timedelta(days=1)
+        await self.advance(target.timestamp() - self.now.timestamp() + 1)
+
     async def advance(self, seconds: float):
         """Go through every timer on the way, in order."""
         await self.settle()

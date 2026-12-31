@@ -28,6 +28,12 @@ class Dummy:
     def put(self, value):
         raise NotImplementedError
 
+    def become(self, value):
+        """`put`, plus "unavailable", which keeps the last value for later."""
+        self._attr_available = value != "unavailable"
+        if self._attr_available:
+            self.put(value)
+
     def write(self):
         self.async_write_ha_state()
 
