@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef } from 'react'
+import { t, trigger, verdict } from './i18n'
 import { chain, clock, day, family, LOST, title, worthShowing, type Check, type Event } from './model'
 
 export type Mark = { at: number; time: string; checks: Check[] }
@@ -26,20 +27,20 @@ export function Timeline({ events, from, until, devices, name, selected, onSelec
   }
   const checks = (list: Mark[]) => list.flatMap((m) => m.checks.map((c, i) => (
     <li key={`${m.at}-${m.time}-${i}-${c.text}`} className={`check ${c.ok ? 'pass' : 'fail'}`}>
-      <time>{clock(m.time)}</time><span>{c.ok ? 'As expected' : 'Not as expected'}: {c.text}{c.ok ? '' : `, got ${c.got}`}</span>
+      <time>{clock(m.time)}</time><span>{c.ok ? t.asExpected(verdict(c.text)) : t.notAsExpected(verdict(c.text), verdict(String(c.got)))}</span>
     </li>
   )))
 
   return (
-    <section ref={box} className="timeline" aria-label="What happened">
+    <section ref={box} className="timeline" aria-label={t.happened}>
       <header>
-        <h2>What happened</h2>
-        <label><input type="checkbox" checked={all} onChange={(e) => onAll(e.target.checked)} /> Show every event</label>
+        <h2>{t.happened}</h2>
+        <label><input type="checkbox" checked={all} onChange={(e) => onAll(e.target.checked)} /> {t.everyEvent}</label>
       </header>
       {visible.length === 0 && marks.length === 0 && (
-        <p className="hint">Nothing yet. Pick a device and change it, or let time pass: what your automations do shows up here.</p>
+        <p className="hint">{t.nothingYet}</p>
       )}
-      {visible.length < shown.length && <p className="hint">The last {visible.length} of {shown.length}.</p>}
+      {visible.length < shown.length && <p className="hint">{t.lastOf(visible.length, shown.length)}</p>}
       <ol>
         {visible.map((e) => {
           const passed = checks(due(e.n))
@@ -76,13 +77,13 @@ function Why({ events, n, name }: { events: Event[]; n: number; name: (id: strin
     <div className="why" ref={shown}>
       {path.length > 1 ? (
         <>
-          <h3>Why</h3>
+          <h3>{t.why}</h3>
           <ol>{path.map((c) => <li key={c.n}><time>{clock(c.time)}</time> {title(c, name)}
-            {c.kind === 'automation' && <small> triggered by {c.trigger}</small>}</li>)}</ol>
+            {c.kind === 'automation' && <small>{t.triggeredBy(trigger(c.trigger))}</small>}</li>)}</ol>
         </>
-      ) : <p>{e.kind === 'automation' ? `Started by itself: ${e.trigger}.` : 'This is where it starts.'}</p>}
+      ) : <p>{e.kind === 'automation' ? t.byItself(trigger(e.trigger)) : t.startsHere}</p>}
       {e.kind === 'call' && <pre>{e.action}{'\n'}{JSON.stringify(e.data, null, 1)}</pre>}
-      {e.kind === 'state' && <pre>{e.entity_id}: {String(e.old)} then {String(e.new)}</pre>}
+      {e.kind === 'state' && <pre>{e.entity_id}: {t.then(String(e.old), String(e.new))}</pre>}
     </div>
   )
 }

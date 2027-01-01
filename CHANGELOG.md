@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The interface and `report.html` speak French as well as English. They follow your
+  browser, and you can choose at the top right. Scenario files do not change.
+
 ## 1.0.0
 
 First release.

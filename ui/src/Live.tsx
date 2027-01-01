@@ -3,10 +3,11 @@ import { stringify } from 'yaml'
 import { Bench } from './Bench'
 import { House } from './House'
 import { api, useLive, type Opened } from './api'
+import { heard, t } from './i18n'
 import { clock, day, LOST, say, type Check, type Entity, type Event, type Scenario, type Step } from './model'
 import { Timeline, type Mark } from './Timeline'
 
-const SPEEDS = [[1, 'Real time'], [60, '1 min per second'], [600, '10 min per second']] as const
+const SPEEDS = [1, 60, 600]
 const TICK = 500
 
 export function LiveHome({ opened }: { opened: Opened | null }) {
@@ -64,37 +65,37 @@ export function LiveHome({ opened }: { opened: Opened | null }) {
   useEffect(() => { if (opened) { setFile(opened); void restart(undefined, opened.scenario) } }, [opened, restart])
   const again = () => { setFile(null); void restart(live.start) }
   const without = (at: number) => void restart(undefined, {
-    scenario: 'New scenario', ...live.base, start: live.start, steps: live.steps.filter((_, i) => i !== at),
+    scenario: t.newScenario, ...live.base, start: live.start, steps: live.steps.filter((_, i) => i !== at),
   })
 
-  if (live.status === 'closed') return <p className="notice">The simulation has stopped. Start <code>crashtest ui</code> again, then reload this page.</p>
-  if (live.status === 'starting' && !live.error) return <p className="notice">Starting Home Assistant with your config…</p>
-  if (!ready) return <p className="notice error">Your home did not start: {live.error}</p>
+  if (live.status === 'closed') return <p className="notice">{t.stopped}</p>
+  if (live.status === 'starting' && !live.error) return <p className="notice">{t.starting}</p>
+  if (!ready) return <p className="notice error">{t.notStarted(heard(live.error ?? ''))}</p>
 
   return (
     <>
       <div className="deck">
         <div className="now"><span>{day(live.time)}</span><strong>{clock(live.time)}</strong></div>
-        <button type="button" className="primary" onClick={() => setPlaying(!playing)}>{playing ? 'Pause' : 'Play'}</button>
-        <label>Speed <select value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>
-          {SPEEDS.map(([value, text]) => <option key={value} value={value}>{text}</option>)}</select></label>
+        <button type="button" className="primary" onClick={() => setPlaying(!playing)}>{playing ? t.pause : t.play}</button>
+        <label>{t.speed} <select value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>
+          {SPEEDS.map((value) => <option key={value} value={value}>{value === 1 ? t.realTime : t.perSecond(value / 60)}</option>)}</select></label>
         <div className="jumps">
           {['10min', '1h', '6h'].map((d) => <button type="button" key={d} disabled={live.busy || playing} onClick={() => void act('wait', d)}>+{d.replace('min', ' min').replace(/h$/, ' h')}</button>)}
-          <button type="button" disabled={live.busy || playing} onClick={() => void act('next')}>Next action</button>
+          <button type="button" disabled={live.busy || playing} onClick={() => void act('next')}>{t.nextAction}</button>
         </div>
         {networks.length > 0 && <Network networks={networks} busy={live.busy} act={act} />}
-        <button type="button" className="quiet" onClick={again}>Start over</button>
+        <button type="button" className="quiet" onClick={again}>{t.startOver}</button>
       </div>
-      {live.error && <p className="notice error" role="alert">{live.error} <button type="button" className="quiet" onClick={forget}>Dismiss</button></p>}
-      {live.home!.invalid.length > 0 && <p className="notice error">Home Assistant refuses {live.home!.invalid.length} of your automations: {live.home!.invalid.join(', ')}</p>}
+      {live.error && <p className="notice error" role="alert">{live.error} <button type="button" className="quiet" onClick={forget}>{t.dismiss}</button></p>}
+      {live.home!.invalid.length > 0 && <p className="notice error">{t.refuses(live.home!.invalid.length, live.home!.invalid.join(', '))}</p>}
       <main className="live">
         <div className="left">
-          {silent > known.length / 3 && <p className="hint">{silent} devices have no value yet. <code>crashtest import</code> reads the real ones from your Home Assistant.</p>}
+          {silent > known.length / 3 && <p className="hint">{t.noValue(silent)}</p>}
           <House entities={live.entities} unit={(id) => units.get(id) ?? ''} selected={device} onSelect={setDevice} touched={touched} />
         </div>
         <div className="right">
           {current ? <Bench entity={current} unit={units.get(current.entity_id) ?? ''} busy={live.busy && !playing} act={(v, a) => void act(v, a)} onCheck={(id, s) => void expect(id, s)} />
-            : <section className="bench empty"><p>Pick a device to change it, or to make it disappear.</p></section>}
+            : <section className="bench empty"><p>{t.pick}</p></section>}
           <Timeline events={live.events} from={live.from} devices={devices} name={name} selected={event} onSelect={setEvent} all={all} onAll={setAll} marks={marks} follow />
           <Recording key={file ? `${file.file} ${file.name}` : ''} steps={live.steps} base={live.base} start={live.start} timeZone={live.timeZone}
             file={file} name={name} busy={live.busy || playing} onRemove={without} />
@@ -112,11 +113,11 @@ function Network({ networks, busy, act }: {
   const down = network.all.every((e) => e.state === LOST)
   return (
     <div className="network">
-      <select value={network.name} aria-label="Network" onChange={(e) => setChosen(e.target.value)}>
-        {networks.map((n) => <option key={n.name} value={n.name}>{n.name} ({n.used ? `${n.used} used` : n.all.length})</option>)}
+      <select value={network.name} aria-label={t.network} onChange={(e) => setChosen(e.target.value)}>
+        {networks.map((n) => <option key={n.name} value={n.name}>{n.name} ({n.used ? t.used(n.used) : n.all.length})</option>)}
       </select>
       <button type="button" className={down ? 'primary' : 'break'} disabled={busy} onClick={() => void act(down ? 'restore' : 'lose', { network: network.name })}>
-        {down ? 'Bring the network back' : 'Lose the network'}</button>
+        {down ? t.restoreNetwork : t.loseNetwork}</button>
     </div>
   )
 }
@@ -130,7 +131,7 @@ function Recording({ steps, base, start, timeZone, file, name: nameOf, busy, onR
   const [open, setOpen] = useState(false)
   const [target, setTarget] = useState(file && { file: file.file, name: file.name })
   const checks = steps.some((s) => Object.keys(s)[0].startsWith('expect'))
-  const scenario = { ...(timeZone ? { time_zone: timeZone } : {}), ...base, scenario: name || 'New scenario', start, steps }
+  const scenario = { ...(timeZone ? { time_zone: timeZone } : {}), ...base, scenario: name || t.newScenario, start, steps }
   const { scenario: title, start: begins, ...rest } = scenario
   const written = { scenario: title, start: begins, ...rest }
   if (steps.length === 0) return null
@@ -140,27 +141,26 @@ function Recording({ steps, base, start, timeZone, file, name: nameOf, busy, onR
       const r = await api<{ file: string; replaced?: boolean }>(target ? '/api/scenarios/replace' : '/api/scenarios',
         target ? { ...target, scenario: written } : written)
       if (target) setTarget({ file: r.file, name })
-      setSaid({ ok: true, text: target && !r.replaced
-        ? `Saved in ${r.file}. ${target.file} holds other scenarios or notes, so it was left as it is.` : `Saved in ${r.file}. Your CI can play it now.` })
+      setSaid({ ok: true, text: target && !r.replaced ? t.savedApart(r.file, target.file) : t.saved(r.file) })
     } catch (err) { setSaid({ ok: false, text: (err as Error).message }) }
   }
   return (
-    <section className="recording" aria-label="Scenario being recorded">
+    <section className="recording" aria-label={t.recording}>
       <header>
-        <h2>{target ? `Changing ${target.file}` : 'Your scenario so far'}, {steps.length} step{steps.length > 1 ? 's' : ''}</h2>
-        <button type="button" className="quiet" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide the YAML' : 'Show the YAML'}</button>
+        <h2>{target ? t.changing(target.file, steps.length) : t.soFar(steps.length)}</h2>
+        <button type="button" className="quiet" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? t.hideYaml : t.showYaml}</button>
       </header>
       {open ? <pre>{stringify(written, { lineWidth: 100 })}</pre> : (
         <ol className="steps">{steps.map((s, i) => (
           <li key={i}><span>{say(s, nameOf)}</span>
-            <button type="button" className="quiet" disabled={busy} aria-label={`Remove: ${say(s, nameOf)}`} onClick={() => onRemove(i)}>Remove</button></li>
+            <button type="button" className="quiet" disabled={busy} aria-label={t.removeStep(say(s, nameOf))} onClick={() => onRemove(i)}>{t.remove}</button></li>
         ))}</ol>
       )}
       <form onSubmit={(e) => { e.preventDefault(); void save() }}>
-        <input value={name} onChange={(e) => { setName(e.target.value); setSaid(null) }} placeholder="The sensor dies, the heater stops" aria-label="Name of the scenario" />
-        <button type="submit" className="primary" disabled={!name || !checks}>Save scenario</button>
+        <input value={name} onChange={(e) => { setName(e.target.value); setSaid(null) }} placeholder={t.example} aria-label={t.scenarioName} />
+        <button type="submit" className="primary" disabled={!name || !checks}>{t.save}</button>
       </form>
-      {!checks && <p className="hint">Nothing is checked yet. Pick a device and say what you expect of it.</p>}
+      {!checks && <p className="hint">{t.unchecked}</p>}
       {said && <p className={said.ok ? 'said' : 'said error'} role="status">{said.text}</p>}
     </section>
   )

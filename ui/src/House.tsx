@@ -1,13 +1,9 @@
 import { useMemo, useState } from 'react'
 import { Marker } from './Marker'
+import { t } from './i18n'
 import { domain, look, type Entity } from './model'
 
 const SHOWN = 60
-const KINDS: Record<string, string> = {
-  sensor: 'Sensors', binary_sensor: 'Detectors', switch: 'Switches', light: 'Lights', cover: 'Covers', climate: 'Climate',
-  person: 'People', calendar: 'Calendars', input_boolean: 'Settings', input_number: 'Settings', input_select: 'Settings',
-  input_datetime: 'Settings', input_text: 'Settings', number: 'Device settings', select: 'Device settings',
-}
 
 export function House({ entities, states, unit, selected, onSelect, touched }: {
   entities: Entity[]; states?: Map<string, string | null>; unit: (id: string) => string
@@ -30,23 +26,23 @@ export function House({ entities, states, unit, selected, onSelect, touched }: {
       if (!wanted.length && ['sun', 'zone'].includes(domain(e.entity_id))) continue
       if (!wanted.length && e.entity_id.startsWith('sensor.sun_')) continue
       if (!wanted.every((w) => `${e.entity_id} ${e.name} ${e.area ?? ''}`.toLowerCase().includes(w))) continue
-      const room = e.area ?? (e.kind === 'computed' ? 'Worked out by your config' : e.kind === 'helper' ? 'Settings'
-        : known ? 'No room' : KINDS[domain(e.entity_id)] ?? 'Others')
+      const room = e.area ?? (e.kind === 'computed' ? t.computed : e.kind === 'helper' ? t.settings
+        : known ? t.noRoom : t.kinds[domain(e.entity_id)] ?? t.others)
       found.set(room, [...(found.get(room) ?? []), e])
     }
-    const last = ['No room', 'Settings', 'Worked out by your config']
+    const last = [t.noRoom, t.settings, t.computed]
     return [...found].sort(([a], [b]) => last.indexOf(a) - last.indexOf(b) || a.localeCompare(b, undefined, { numeric: true }))
-  }, [entities, query, few, selected])
+  }, [entities, query, few, selected, t])
 
   return (
-    <section className="house" aria-label="House">
-      <input className="search" type="search" placeholder="Find a device" aria-label="Find a device"
+    <section className="house" aria-label={t.house}>
+      <input className="search" type="search" placeholder={t.find} aria-label={t.find}
         value={query} onChange={(e) => setQuery(e.target.value)} />
       {spare > 0 && (
-        <label className="spare"><input type="checkbox" checked={!everything} onChange={(e) => setEverything(!e.target.checked)} /> Only what my config uses
-          {!everything && <span> ({spare} others can be searched)</span>}</label>
+        <label className="spare"><input type="checkbox" checked={!everything} onChange={(e) => setEverything(!e.target.checked)} /> {t.onlyUsed}
+          {!everything && <span> {t.spare(spare)}</span>}</label>
       )}
-      {rooms.length === 0 && <p className="hint">Nothing here is called “{query}”. Try part of its id, such as sensor.</p>}
+      {rooms.length === 0 && <p className="hint">{t.notFound(query)}</p>}
       {rooms.map(([room, all]) => {
         const shown = open[room] || query ? all : all.slice(0, SHOWN)
         return (
@@ -62,14 +58,14 @@ export function House({ entities, states, unit, selected, onSelect, touched }: {
                       className={`device ${now}${touched.has(e.entity_id) ? ' touched' : ''}`} onClick={() => onSelect(e.entity_id)}>
                       <Marker look={now} />
                       <span className="name">{e.name}</span>
-                      <span className="state">{e.frozen && !states ? 'frozen, ' : ''}{now === 'lost' ? 'lost' : `${state}${now === 'value' ? unit(e.entity_id) : ''}`}</span>
+                      <span className="state">{e.frozen && !states ? t.frozenState : ''}{now === 'lost' ? t.lost : `${state}${now === 'value' ? unit(e.entity_id) : ''}`}</span>
                     </button>
                   </li>
                 )
               })}
             </ul>
             {shown.length < all.length && (
-              <button type="button" className="quiet" onClick={() => setOpen({ ...open, [room]: true })}>Show all {all.length}</button>
+              <button type="button" className="quiet" onClick={() => setOpen({ ...open, [room]: true })}>{t.showAll(all.length)}</button>
             )}
           </div>
         )

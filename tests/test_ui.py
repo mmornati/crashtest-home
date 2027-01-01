@@ -32,7 +32,7 @@ def browser():
 
 @pytest.fixture
 def page(browser):
-    page = browser.new_page(viewport={"width": 1400, "height": 900})
+    page = browser.new_page(locale="en-US", viewport={"width": 1400, "height": 900})
     wrong = []
     page.on("pageerror", lambda e: wrong.append(str(e)))
     page.on("console", lambda m: wrong.append(m.text) if m.type == "error" else None)
@@ -117,6 +117,26 @@ def test_analyse_from_the_page(page, address):
     page.get_by_role("button", name="Analysis", exact=True).click()
     page.get_by_role("button", name="Analyse my home").click()
     page.get_by_role("heading", name="What your scenarios cover").wait_for(timeout=60000)
+
+
+def test_in_french(browser, address, tmp_path):
+    (tmp_path / "cellar.yaml").write_text(yaml.safe_dump({"scenario": "Cellar", "start": "2026-06-15 12:00:00", "steps": [
+        {"lose": "sensor.grid_power"}, {"expect": {"switch.dehumidifier": "on"}}]}))
+    context = browser.new_context(locale="fr-FR", viewport={"width": 1400, "height": 900})
+    page = context.new_page()
+    page.goto(address)
+    page.get_by_role("button", name="Scénarios", exact=True).click()
+    page.get_by_role("button", name="Ouvrir en direct", exact=True).click()
+    page.get_by_text("Pas comme attendu : switch.dehumidifier vaut on, obtenu : off").wait_for()
+    page.get_by_text("Perdre Grid power (Outside)").wait_for()
+    assert page.locator("html").get_attribute("lang") == "fr"
+    # Another language changes the words, not the home that is running. It is kept for the next visit.
+    page.get_by_label("Langue").select_option("en")
+    page.get_by_role("heading", name="Changing cellar.yaml, 2 steps").wait_for()
+    page.get_by_text("Not as expected: switch.dehumidifier is on, got off").wait_for()
+    page.reload()
+    page.get_by_label("Language", exact=True).wait_for()
+    context.close()
 
 
 def test_report_opens_without_a_server(page, tmp_path):

@@ -18,6 +18,13 @@ uv venv --python 3.14 && uv pip install -e ".[run,dev]"
 
 `docker/check.sh` compares the runs of a Docker image with recorded ones.
 
+## A language
+
+Copy `ui/src/lang/en.tsx`, translate it, and add it to `LANGUAGES` in `ui/src/i18n.ts`.
+The build stops if a text is missing. `engine`, `verdicts` and `triggers` turn the sentences
+of the engine into your language: `npm test` says which ones you left out. States (`on`,
+`off`) and the words of a scenario (`set`, `wait`, `expect`) stay as they are.
+
 ## A release
 
 1. Set `__version__` in `src/crashtest/__init__.py`, and write `CHANGELOG.md`.
