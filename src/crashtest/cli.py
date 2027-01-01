@@ -18,6 +18,10 @@ def main(argv=None):
     d = sub.add_parser("devices", help="list the devices in .storage, cleaned up, to commit with your config")
     d.add_argument("config_dir", type=Path)
     d.add_argument("-o", "--output", type=Path, default=Path("devices.json"))
+    i = sub.add_parser("import", help="read the devices and their states from a running Home Assistant")
+    i.add_argument("url", help="such as http://homeassistant.local:8123. An administrator's token comes from HA_TOKEN")
+    i.add_argument("-o", "--output", type=Path, default=Path("crashtest"), help="a directory (default: crashtest)")
+    i.add_argument("--config", type=Path, default=Path("."), help="your config directory, only read (default: here)")
     t = sub.add_parser("states", help="read the current states of a running Home Assistant, to start from them")
     t.add_argument("url", help="such as http://homeassistant.local:8123. The token comes from HA_TOKEN")
     t.add_argument("-o", "--output", type=Path, default=Path("states.json"))
@@ -98,10 +102,36 @@ def do_devices(args):
     dump(devices, args.output)
     print(f"{args.output}: {len(devices['entities'])} entities, "
           f"{sum(map(len, devices['helpers'].values()))} helpers made in the UI. Have a look before you commit it.")
+    say_kept(kept)
+    return 0
+
+
+def do_import(args):
+    from .devices import named_in
+    from .export import dump
+    from .live_home import LiveHomeError, read
+    if not (token := os.environ.get("HA_TOKEN")):
+        sys.exit("put a long-lived access token in HA_TOKEN (Home Assistant: your profile, Security)")
+    kept = set()
+    try:
+        devices, states = read(args.url, token, named_in(args.config.resolve()), kept)
+    except LiveHomeError as err:
+        sys.exit(str(err))
+    args.output.mkdir(parents=True, exist_ok=True)
+    dump(devices, args.output / "devices.json")
+    dump(states, args.output / "states.json")
+    print(f"{args.output / 'devices.json'}: {len(devices['entities'])} entities, without addresses or keys. "
+          "Read it, then commit it with your config.")
+    print(f"{args.output / 'states.json'}: {len(states['states'])} states. It tells who is at home: "
+          "keep it out of public repositories.")
+    say_kept(kept)
+    return 0
+
+
+def say_kept(kept):
     if kept:
         print(f"  {len(kept)} ids hold an address, and stay because your config names them: "
               + ", ".join(sorted(kept)[:5]) + ("..." if len(kept) > 5 else ""))
-    return 0
 
 
 def do_states(args):

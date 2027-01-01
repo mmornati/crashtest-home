@@ -7,6 +7,7 @@ import os
 import re
 from concurrent.futures import ThreadPoolExecutor
 
+from .assume import fill
 from .chaos import control, errors, situation, sweep
 from .scenario import play
 from .simulation import Simulation
@@ -49,6 +50,7 @@ def check(snapshot, start, time_zone=None, scenarios=(), jobs=None, tell=lambda 
     jobs = jobs or max(1, (os.cpu_count() or 2) - 2)
     used = snapshot.get("used") or {e: [] for e in snapshot["dummies"]}  # an export made by an older version
     wanted = snapshot["actions"] if isinstance(snapshot["actions"], dict) else dict.fromkeys(snapshot["actions"], ())
+    as_written, (snapshot, assumed) = snapshot, fill(snapshot, start)
     tell("starting the home")
     with Simulation(snapshot, start, time_zone=time_zone, timeout=timeout) as sim:
         entities = sim.ask(do="everything")
@@ -64,7 +66,7 @@ def check(snapshot, start, time_zone=None, scenarios=(), jobs=None, tell=lambda 
     with ThreadPoolExecutor(jobs) as pool:
         tell("living a whole day with every device in its place")
         quiet = pool.submit(control, snapshot, start, time_zone, 24, timeout)
-        plays = [pool.submit(play, snapshot, s, timeout) for s in scenarios]
+        plays = [pool.submit(play, as_written, s, timeout) for s in scenarios]
         events, boot = quiet.result()
         usual = errors(events)
         for event in once(errors(events[boot:]).values()):
@@ -83,7 +85,7 @@ def check(snapshot, start, time_zone=None, scenarios=(), jobs=None, tell=lambda 
     if deep:
         for number, scenario in enumerate(scenarios, 1):
             tell(f"losing each device of scenario {number} of {len(scenarios)}")
-            for loss in situation(snapshot, scenario, jobs=jobs):
+            for loss in situation(as_written, scenario, jobs=jobs):
                 losses.append({**loss, "situation": scenario["scenario"]})
     together = {}
     for loss in losses:
@@ -102,7 +104,8 @@ def check(snapshot, start, time_zone=None, scenarios=(), jobs=None, tell=lambda 
     ran = {e["entity_id"] for r in runs for e in r["events"][r["boot"]:] if e["kind"] == "automation"}
     never = sorted(n for e, n in automations.items() if e not in ran and e not in home["invalid"])
     findings.sort(key=lambda f: LEVELS.index(f["level"]))
-    return {"format": 1, "home": {**home, "devices": len(devices), "unknown": unknown, "all_devices": home["dummies"]},
+    return {"format": 1, "home": {**home, "devices": len(devices), "unknown": unknown, "assumed": assumed,
+                     "all_devices": home["dummies"]},
             "knows_devices": any(d.get("platform") for d in snapshot["dummies"].values()),
             "warnings": snapshot["warnings"], "findings": findings,
             "losses": [x for x in losses if x["reactions"] or x["errors"] or x["stuck"]],

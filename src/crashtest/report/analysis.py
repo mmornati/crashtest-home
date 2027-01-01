@@ -26,10 +26,12 @@ def facts(result):
              f"{home['devices']} devices used by your config."]
     if not result["knows_devices"]:
         lines.append("Your devices were guessed from the config, so missing entities cannot be found. "
-                     "Add crashtest/devices.json: see `crashtest devices`.")
-    if home["unknown"] > home["devices"] / 4:
-        lines.append(f"{home['unknown']} of these devices start as `unknown`, so losing them says little. "
-                     "Read real states with `crashtest states`.")
+                     "Add crashtest/devices.json: see `crashtest import`.")
+    if home["assumed"]:
+        lines.append("Without the real states, devices start from plausible ones (20 °C, 0 W, closed). "
+                     "Read the real ones with `crashtest import`.")
+    if home["unknown"] > home["devices"] / 10:
+        lines.append(f"{home['unknown']} of these devices still start as `unknown`: losing them says little.")
     if played["total"]:
         lines.append(f"{played['passed']} of {played['total']} scenarios passed. They make {cover['played']} of "
                      f"{cover['automations']} automations run.")

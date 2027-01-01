@@ -48,7 +48,7 @@ def test_devices_keeps_only_what_is_needed(home):
     folder = home("{}", STORAGE).folder
     found = devices.read(folder)
     assert found["entities"] == {"select.mode": {
-        "name": "Mode", "platform": "zha", "area": "a1", "capabilities": {"options": ["eco", "boost"]}}}
+        "name": "Mode", "platform": "zha", "area": "a1", "device": "d1", "capabilities": {"options": ["eco", "boost"]}}}
     assert found["areas"] == {"a1": "Cellar"}
     assert found["helpers"]["input_boolean"] == {"guests": {"name": "Guests"}}
     for private in ("00:11:22", "SECRET-ENTRY", "abc", "12.345", "hunter2"):
