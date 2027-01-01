@@ -17,3 +17,9 @@ uv venv --python 3.14 && uv pip install -e ".[run,dev]"
   better.
 
 `docker/check.sh` compares the runs of a Docker image with recorded ones.
+
+## A release
+
+1. Set `__version__` in `src/crashtest/__init__.py`, and write `CHANGELOG.md`.
+2. Once merged, publish a GitHub release `vX.Y.Z` from `main`. It builds all the images again.
+3. Move the tag people use in their workflows: `git tag -f v1 vX.Y.Z && git push -f origin v1`.

@@ -8,9 +8,12 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 
+from . import __version__
+
 
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="crashtest")
+    parser.add_argument("--version", action="version", version=f"CrashTest Home {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
     e = sub.add_parser("export", help="read a HA config directory (never written to) into one JSON file")
     e.add_argument("config_dir", type=Path)

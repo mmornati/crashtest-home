@@ -29,7 +29,11 @@ runs:
         VERSION: ${{ inputs.ha-version }}
         IMAGE: ${{ inputs.image }}
       run: |
-        version=${VERSION:-$(cat "$CONFIG/.HA_VERSION" 2>/dev/null || echo stable)}
+        version=${VERSION:-$(cat "$CONFIG/.HA_VERSION" 2>/dev/null || true)}
+        if [ -z "$version" ]; then
+          echo "::error::Which Home Assistant? Give ha-version, such as 2026.12.4, or keep .HA_VERSION in your config."
+          exit 1
+        fi
         out=$(mktemp -d "$RUNNER_TEMP/crashtest.XXXXXX")
         echo "report=$out" >> "$GITHUB_OUTPUT"
         status=0

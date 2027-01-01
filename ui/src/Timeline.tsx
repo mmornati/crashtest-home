@@ -68,10 +68,12 @@ export function Timeline({ events, from, until, devices, name, selected, onSelec
 }
 
 function Why({ events, n, name }: { events: Event[]; n: number; name: (id: string) => string }) {
+  const shown = useRef<HTMLDivElement>(null)
+  useEffect(() => { shown.current?.scrollIntoView({ block: 'nearest' }) }, [n]) // it opens under its line: maybe out of sight
   const path = chain(events, n)
   const e = events[n]
   return (
-    <div className="why">
+    <div className="why" ref={shown}>
       {path.length > 1 ? (
         <>
           <h3>Why</h3>
