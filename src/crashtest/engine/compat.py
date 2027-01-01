@@ -36,9 +36,13 @@ def steady_jitter():
 
 def no_server():
     """`http` is a dependency of `automation`: let it load, never listen."""
-    async def start(*_):
+    from homeassistant.components.http.server import HomeAssistantHTTP
+
+    async def nothing(*_):
         return None
-    return patch("homeassistant.components.http.server.HomeAssistantHTTP.start", start)
+    # Recent versions take the port while loading (`async_bind`), before they start.
+    names = [n for n in ("async_bind", "start") if hasattr(HomeAssistantHTTP, n)]
+    return patch.multiple(HomeAssistantHTTP, **dict.fromkeys(names, nothing))
 
 
 def intercept_services(hass, handle):

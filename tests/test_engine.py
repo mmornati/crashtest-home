@@ -1,5 +1,7 @@
 """Tiny homes in the real Home Assistant core. Each feature is also seen failing."""
 import json
+import socket
+from contextlib import suppress
 
 import pytest
 from conftest import verdicts
@@ -33,6 +35,16 @@ def test_delays_are_exact(home):
 """, given={"sensor.temp": 21})
     assert verdicts(run) == [True, True, True]
     assert run["ok"]
+
+
+def test_it_never_opens_a_port(home):
+    """Else homes played at the same time refuse each other, or the real one next door."""
+    with socket.socket(socket.AF_INET6) as busy:
+        with suppress(OSError):  # somebody else has it: as good
+            busy.bind(("::", 8123))
+            busy.listen()
+        run = home(HEATER)("[{expect: {switch.heater: off}}]", given={"switch.heater": "off"})
+    assert run["ok"] and run["home"]["failed"] == []
 
 
 def test_a_refused_automation_is_shown(home):
