@@ -105,5 +105,6 @@ def test_addresses_are_found_however_they_are_written():
     clean = devices.Cleaner([{"serial_number": "AB-1234/x9"}]).text
     for text in ("ping_192.168.1.20", "192.168.1.20_ch1", "Meter AB-1234/X9", "sensor.meter_ab_1234_x9_power", "ab1234x9"):
         assert "address" in clean(text) and not any(p in clean(text).lower() for p in ("192", "1234"))
-    for text in ("Version 2026.12.4", "1.2.3", "sensor.room_2026_12_24_10", "From 12:30:00", "decade facade"):
+    assert clean("button.jo_doe_gmail_com_snapshot") == "button.address_3_snapshot"
+    for text in ("switch.free_wifi", "Version 2026.12.4", "1.2.3", "sensor.room_2026_12_24_10", "From 12:30:00", "decade facade"):
         assert clean(text) == text
