@@ -1,6 +1,7 @@
 """Tiny homes in the real Home Assistant core. Each feature is also seen failing."""
 import json
 import socket
+import time
 from contextlib import suppress
 
 import pytest
@@ -171,3 +172,18 @@ def test_timers_of_the_same_instant_keep_their_order():
         loop.run_forever()
         loop.close()
         assert ran == list(range(20))
+
+
+def test_a_thread_never_overtakes_the_loop():
+    """HA's threads fill caches the loop reads: how fast they are must not show."""
+    loop, done = VirtualLoop(), []
+
+    async def look():
+        job = loop.run_in_executor(None, done.append, 1)
+        time.sleep(0.05)  # a slow loop, or a fast thread
+        seen = list(done)
+        await job
+        return seen, done
+
+    assert loop.run_until_complete(look()) == ([], [1])
+    loop.close()

@@ -7,6 +7,7 @@ import asyncio
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor, wait
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from heapq import heappush
 from itertools import count
 
@@ -28,14 +29,14 @@ class Timer(asyncio.TimerHandle):
 class VirtualLoop(asyncio.SelectorEventLoop):
     """Virtual time, and threads whose results always come back in the same order.
 
-    HA does part of its work in threads. Their results are handed over one by
-    one, oldest first, and only once the loop has nothing else to do: which
-    thread was really the fastest no longer changes what happens.
+    HA does part of its work in threads. They run one by one, oldest first, and
+    only once the loop has nothing else to do: they also fill caches that the loop
+    reads, so how fast a thread really is would otherwise change what happens.
     """
 
     def __init__(self):
         self.virtual = 1000.0
-        self.jobs = deque()
+        self.jobs, self.running = deque(), None
         self.timers = count()
         super().__init__()
         self.set_default_executor(ThreadPoolExecutor())
@@ -52,17 +53,19 @@ class VirtualLoop(asyncio.SelectorEventLoop):
 
     def run_in_executor(self, executor, func, *args):
         future = self.create_future()
-        self.jobs.append(((executor or self._default_executor).submit(func, *args), future))
+        self.jobs.append((partial((executor or self._default_executor).submit, func, *args), future))
         return future
 
     def _run_once(self):
         if self.jobs and not self._ready:
-            job, future = self.jobs[0]
+            submit, future = self.jobs[0]
+            job = self.running = self.running or submit()
             # A job may itself need the loop (run_coroutine_threadsafe): let it in.
             while not job.done() and not self._ready:
                 wait([job], timeout=0.01)
             if job.done():
                 self.jobs.popleft()
+                self.running = None
                 if not future.done():
                     if error := job.exception():
                         future.set_exception(error)
