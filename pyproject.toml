@@ -16,7 +16,7 @@ dependencies = ["PyYAML"]
 # Pin homeassistant to the version you run in production.
 run = ["homeassistant", "time-machine", "numpy"]
 
-dev = ["pytest", "ruff", "jsonschema", "playwright"]
+dev = ["pytest", "pytest-xdist", "ruff", "jsonschema", "playwright"]
 
 [project.scripts]
 crashtest = "crashtest.cli:main"

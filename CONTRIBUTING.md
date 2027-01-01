@@ -3,7 +3,7 @@
 ```sh
 (cd ui && npm ci && npm test && npm run build)
 uv venv --python 3.14 && uv pip install -e ".[run,dev]"
-.venv/bin/ruff check . && .venv/bin/pytest
+.venv/bin/ruff check . && .venv/bin/pytest -n auto
 ```
 
 `npm run dev` in `ui/` reloads as you type, next to a running `crashtest ui`.

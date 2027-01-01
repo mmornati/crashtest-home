@@ -13,7 +13,12 @@ LABEL org.opencontainers.image.source=https://github.com/mmornati/crashtest-home
 RUN pip install --no-cache-dir --no-deps "time-machine==3.6.0"
 COPY src/crashtest /opt/crashtest/crashtest
 COPY --from=ui /build/src/crashtest/ui /opt/crashtest/crashtest/ui
-ENV PYTHONPATH=/opt/crashtest PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONPATH=/opt/crashtest
+# The official image leaves most of its libraries uncompiled, and each simulated home is a new process:
+# play a home once, to keep the compiled version of exactly what is used. Three times faster to start.
+RUN --mount=type=bind,source=examples/demo-home,target=/demo \
+    (python3 -m crashtest.cli run /demo /demo/crashtest/scenarios || true) | grep '^4/5 scenarios passed'
+ENV PYTHONDONTWRITEBYTECODE=1
 
 WORKDIR /work
 EXPOSE 8321

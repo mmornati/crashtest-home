@@ -9,6 +9,8 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: images
 jobs:
   versions:
     runs-on: ubuntu-latest
@@ -26,29 +28,54 @@ jobs:
   build:
     needs: versions
     if: needs.versions.outputs.list != '[]'
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: write
     strategy:
-      max-parallel: 3
+      fail-fast: false # one bad version must not cost us the others
+      max-parallel: 6
+      matrix:
+        version: ${{ fromJSON(needs.versions.outputs.list) }}
+        arch: [amd64, arm64] # arm64: Raspberry Pi, Home Assistant Green, Apple computers
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/crashtest-home
+      VERSION: ${{ matrix.version }}
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build --build-arg "HA_VERSION=$VERSION" -f docker/Dockerfile -t "$IMAGE:$VERSION-$ARCH" .
+      - name: Never publish an image that does not work
+        run: |
+          docker run --rm --network none -v "$PWD/examples/demo-home:/config:ro" "$IMAGE:$VERSION-$ARCH" \
+            run /config /config/crashtest/scenarios | tee out.txt || true
+          grep -q '^4/5 scenarios passed' out.txt
+      - run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for _ in 1 2 3; do docker push "$IMAGE:$VERSION-$ARCH" && exit; sleep 15; done; exit 1
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  publish:
+    # The tag people use, for both processors. Runs for the good versions even if another one failed:
+    # without both images, `create` fails and the tag stays as it was.
+    needs: [versions, build]
+    if: ${{ !cancelled() && needs.versions.outputs.list != '[]' }}
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    strategy:
+      fail-fast: false
       matrix:
         version: ${{ fromJSON(needs.versions.outputs.list) }}
     env:
       IMAGE: ghcr.io/${{ github.repository_owner }}/crashtest-home
       VERSION: ${{ matrix.version }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: docker build --build-arg "HA_VERSION=$VERSION" -f docker/Dockerfile -t "$IMAGE:$VERSION" .
-      - name: Never publish an image that does not work
-        run: |
-          docker run --rm --network none -v "$PWD/examples/demo-home:/config:ro" "$IMAGE:$VERSION" \
-            run /config /config/crashtest/scenarios | tee out.txt || true
-          grep -q '^4/5 scenarios passed' out.txt
       - run: |
           echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker push "$IMAGE:$VERSION"
+          docker buildx imagetools create -t "$IMAGE:$VERSION" "$IMAGE:$VERSION-amd64" "$IMAGE:$VERSION-arm64"
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -25,13 +25,17 @@ jobs:
       - name: Interface
         working-directory: ui
         run: npm ci && npm test && npm run build
-      - run: uv venv --python 3.14 && uv pip install $PRE -e ".[run,dev]"
+      - run: uv venv --python 3.14 && uv pip install ${PRE:+"$PRE"} -e ".[run,dev]"
         env:
           PRE: ${{ matrix.homeassistant }}
       - run: .venv/bin/ruff check .
-      - run: .venv/bin/pytest -q
+      - run: .venv/bin/pytest -q -n auto
   image:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -2,7 +2,7 @@
 
 ```yaml
 - uses: actions/checkout@v7
-- uses: mmornati/crashtest-home@v0
+- uses: mmornati/crashtest-home@main
   id: crashtest
 - uses: actions/upload-artifact@v7
   if: always()
@@ -32,7 +32,9 @@ Assistant runs, make a clean list, read it, and commit it as `crashtest/devices.
 crashtest devices /config -o devices.json
 ```
 
-It has names, rooms, units and options. No unique id, address, token or coordinate.
+It has names, rooms, units and options. No unique id, token or coordinate. Addresses
+found in names become `address_1`, except in entity ids that your config already names:
+the command lists those.
 Do it again when you add devices.
 
 `crashtest states http://homeassistant.local:8123 -o states.json` (token in
