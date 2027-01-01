@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CrashTest Home: break your smart home before it breaks on you</title>
+<meta name="description" content="Run your real Home Assistant automations against fake devices and a clock you control. Lose a sensor, cut a network, skip a day, and see what your home does. On your computer, or on every pull request.">
+<meta property="og:title" content="CrashTest Home">
+<meta property="og:description" content="Break your smart home before it breaks on you. Crash tests for Home Assistant automations.">
+<meta property="og:image" content="https://mmornati.github.io/crashtest-home/assets/card.png">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="preload" href="assets/fonts/barlow-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="./"><img src="assets/icon.svg" width="28" height="28" alt="">CrashTest Home</a>
+  <nav aria-label="Main">
+    <a href="#film">Film</a><a href="#finds">What it finds</a><a href="#start">Quick start</a><a href="#gitops">In your CI</a>
+    <a href="https://github.com/mmornati/crashtest-home">GitHub</a>
+  </nav>
+</header>
+
+<main>
+<section class="hero" aria-labelledby="h">
+  <div class="pitch">
+    <h1 id="h">Break your smart home before it breaks on you.</h1>
+    <p>CrashTest Home runs your real Home Assistant automations against fake devices and a clock you control. Lose a sensor, cut a network, skip a day, and watch what your home really does.</p>
+    <p class="row"><a class="btn" href="#start">Try it in one command</a><a class="btn line" href="#film">Watch the film, 90 seconds</a></p>
+  </div>
+  <div class="bench" id="stage">
+    <div id="tests" role="group" aria-label="Choose a crash test"></div>
+    <div class="view">
+      <canvas id="house" width="1000" height="576" role="img" aria-label="A house cut in half, with a target on each device. The list beside it says what happens."></canvas>
+      <output id="clock" aria-hidden="true">12:00:00</output>
+    </div>
+    <div class="tape">
+      <ol id="log" aria-label="What happens" tabindex="0"></ol>
+    </div>
+    <div class="says" role="status"><p id="what"></p><div id="verdict" hidden><strong></strong><p></p></div></div>
+  </div>
+  <p class="note">Maple House is invented, its runs are not: this replays what the engine recorded. <a href="demo/">Open the full report</a></p>
+</section>
+
+<section class="claim">
+  <h2>Valid is not the same as working.</h2>
+  <div class="two">
+    <p>Home Assistant checks that your YAML is valid. It cannot tell you that the heating comes back after a dead window sensor, or that the alarm still watches an entity you renamed last spring.</p>
+    <p>You find out on a Sunday night, in the dark, with the family watching. Or you find out now, on your computer, where the worst case is a red line.</p>
+  </div>
+</section>
+
+<section class="film" id="film">
+  <div class="inner">
+    <h2>Break it first <small>(voice: elevenlabs.io)</small></h2>
+    <p>The whole idea in 90 seconds. Your browser draws the film while it plays.</p>
+    <div class="screen"><iframe src="video/tour/?embed=1&amp;lang=en" title="What CrashTest Home does, in 90 seconds. Voice by elevenlabs.io" loading="lazy" allow="fullscreen; autoplay"></iframe></div>
+  </div>
+</section>
+
+<section id="finds">
+  <h2>One command, and the house confesses.</h2>
+  <p class="lead"><code>crashtest check</code> needs no scenario. It lives a whole day, then takes each device away in turn. This is what it says about Maple House:</p>
+  <div class="finds">
+    <article class="bad"><h3>An entity that does not exist</h3><p><b>binary_sensor.garage_door</b> was renamed. The automation of 22:45 still reads the old name, so nobody hears about the open garage.</p></article>
+    <article class="bad"><h3>A promise that is broken</h3><p>“The meter drops out for a minute, the dehumidifier comes back.” It is expected to be on. It is off.</p></article>
+    <article class="risk"><h3>A template that cannot take a loss</h3><p><b>House consumption</b> adds two sensors. When either is unavailable, the template fails, and so does all that depends on it.</p></article>
+  </div>
+  <p class="row"><a class="btn line" href="check/">Open this analysis</a><span class="aside">On a real home with 258 automations and 293 devices in use, it takes about two and a half minutes on a laptop.</span></p>
+</section>
+
+<section class="start" id="start">
+  <div class="inner">
+    <h2>Quick start</h2>
+    <div class="steps">
+      <div><h3>Try it on Maple House</h3><p>Nothing of yours is needed. Open <b>127.0.0.1:8321</b>, lose the grid meter, and look.</p>
+<pre><code>docker run --rm -p 127.0.0.1:8321:8321 \
+  ghcr.io/mmornati/crashtest-home:2026.12.4 \
+  demo --host 0.0.0.0</code></pre></div>
+      <div><h3>Bring your own home</h3><p>Put a copy of your config in <b>config</b>, and read your devices once. It only asks questions.</p>
+<pre><code>crashtest import http://192.168.1.10:8123 \
+  --config config -o config/crashtest</code></pre></div>
+      <div><h3>Ask what is wrong</h3><p>Then let it write first scenarios from what your home does today.</p>
+<pre><code>crashtest check config
+crashtest suggest config</code></pre></div>
+    </div>
+    <p class="row"><a class="btn dark" href="https://github.com/mmornati/crashtest-home/blob/main/docs/start.md">The guide, step by step</a><span>It gives you the <b>crashtest</b> command and the token. Runs on a PC, a Mac, or a 64-bit Raspberry Pi. Take the tag of the Home Assistant version you run.</span></p>
+  </div>
+</section>
+
+<section id="gitops">
+  <h2>Your config is in Git. Crash every change before it ships.</h2>
+  <p class="lead">You already review a pull request before it reaches your home. Now the home is in the review.</p>
+  <div class="lane" role="img" aria-label="Branch, then crash test, then merge, then your home">
+    <span>You change an automation</span><span class="hot">CrashTest plays every scenario</span><span>You merge</span><span>Your home pulls it</span>
+  </div>
+  <div class="split">
+    <div>
+      <h3>One file to add</h3>
+<pre><code># .github/workflows/crashtest.yaml
+name: CrashTest
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  crashtest:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7
+    - uses: mmornati/crashtest-home@v1</code></pre>
+      <p>It takes the version in <code>.HA_VERSION</code> and the scenarios in <code>crashtest/scenarios</code>. The container has no network, and your config is mounted read-only.</p>
+    </div>
+    <div class="pr">
+      <header><b>Dehumidifier: survive a glitch of the meter</b><span>wants to merge 1 commit into main</span></header>
+<pre class="diff"><span class="del">- entity_id: binary_sensor.solar_surplus, from: "off", to: "on"</span><span class="add">+ entity_id: binary_sensor.solar_surplus, to: "on"</span></pre>
+      <p class="ok">CrashTest: 8 of 8 scenarios passed</p>
+      <p>What changes in the house, from <code>crashtest diff</code>:</p>
+<pre class="diff"><b>The meter drops out for a minute, the dehumidifier comes back</b><span class="add">+ 12:07 switch.turn_on switch.dehumidifier</span>
+1 of 8 stories change</pre>
+    </div>
+  </div>
+  <div class="uses">
+    <div><h3>Before a cleanup</h3><p>Merge three automations into one. If nothing moves in the diff, nothing moves at home.</p></div>
+    <div><h3>Before an upgrade</h3><p>Raise <code>.HA_VERSION</code> in a pull request. Your automations run in the next Home Assistant before your house does.</p></div>
+    <div><h3>After a bad surprise</h3><p>Write down the evening it went wrong as a scenario. It will not happen twice.</p></div>
+    <div><h3>Before a big idea</h3><p>Let an assistant rewrite your YAML. Its work is played before you trust it.</p></div>
+  </div>
+  <p class="row"><a class="btn line" href="https://github.com/mmornati/crashtest-home/blob/main/docs/gitops.md">GitOps guide</a><a class="btn line" href="https://github.com/mmornati/crashtest-home/tree/main/examples/maple-house">Maple House, a config to copy</a></p>
+</section>
+
+<section class="truth">
+  <h2>What is real, and what is fake</h2>
+  <div class="two">
+    <div><h3>Real</h3><p>Home Assistant itself, in the version you run. Your automations, scripts, templates and helpers, without a change. The order in which things happen.</p></div>
+    <div><h3>Fake</h3><p>The devices, the clock, and the answers of services. So it says nothing about radio range, about an integration that changed, or about dashboards. Your real house is never touched: every action stays in the simulation.</p></div>
+  </div>
+  <p><a href="https://github.com/mmornati/crashtest-home/blob/main/docs/how-it-works.md">How it works, and its limits</a></p>
+</section>
+</main>
+
+<footer>
+  <p>CrashTest Home is free and open source, Apache-2.0. Not affiliated with Home Assistant.</p>
+  <p><a href="https://github.com/mmornati/crashtest-home">Source</a> <a href="https://github.com/mmornati/crashtest-home/issues">Issues</a> <a href="https://github.com/mmornati/crashtest-home/blob/main/docs/scenarios.md">Scenarios</a></p>
+</footer>
+<script src="assets/runs.js"></script>
+<script src="assets/house.js"></script>
+<script src="assets/hero.js"></script>
+<script>
+for (const pre of document.querySelectorAll(".steps pre, .split > div:first-child pre")) {
+  const b = document.createElement("button"); b.type = "button"; b.className = "copy"; b.textContent = "Copy";
+  b.onclick = async () => { await navigator.clipboard.writeText(pre.querySelector("code").textContent); b.textContent = "Copied"; setTimeout(() => (b.textContent = "Copy"), 1500); };
+  const box = document.createElement("div"); box.className = "code"; pre.replaceWith(box); box.append(pre, b);
+}
+</script>
+</body>
+</html>

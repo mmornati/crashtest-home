@@ -1,0 +1,36 @@
+# The four crash tests of the home page. site/build.py plays them and writes what happened.
+- scenario: The meter drops out for one minute
+  start: 2026-06-15 12:00:00
+  steps:
+  - set: {sensor.grid_power: -1500}
+  - wait: 20min
+  - lose: sensor.grid_power
+  - wait: 1min
+  - restore: sensor.grid_power
+  - wait: 1h
+  - expect: {switch.dehumidifier: on}
+
+- scenario: The Zigbee stick dies in the evening
+  start: 2026-01-20 19:00:00
+  steps:
+  - set: {binary_sensor.hall_motion: on}
+  - wait: 1min
+  - lose: {network: zha}
+  - wait: 3h
+  - expect: {light.hall: off}
+
+- scenario: A leak at three in the morning
+  start: 2026-01-20 03:00:00
+  steps:
+  - set: {binary_sensor.cellar_leak: on}
+  - wait: 1min
+  - expect: {valve.main_water: closed}
+  - expect_called: {action: notify.family, title: leak}
+
+- scenario: Bedtime, with the garage left open
+  start: 2026-01-20 22:30:00
+  given: {light.living_room: on, light.kitchen: on, binary_sensor.garage_door_contact: on}
+  steps:
+  - wait: 20min
+  - expect: {lock.front_door: locked, light.living_room: off}
+  - expect_called: {action: notify.family, title: Garage}
