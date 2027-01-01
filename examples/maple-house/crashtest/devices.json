@@ -1,0 +1,251 @@
+{
+ "format": 1,
+ "time_zone": "Europe/Paris",
+ "areas": {
+  "living_room": "Living room",
+  "kitchen": "Kitchen",
+  "hall": "Hall",
+  "bedroom": "Bedroom",
+  "bathroom": "Bathroom",
+  "cellar": "Cellar",
+  "garage": "Garage",
+  "garden": "Garden",
+  "roof": "Roof"
+ },
+ "helpers": {},
+ "ids": {},
+ "devices": {},
+ "entities": {
+  "binary_sensor.car_plugged": {
+   "name": "Car plugged in",
+   "platform": "evse",
+   "area": "garage",
+   "device_class": "plug"
+  },
+  "binary_sensor.cellar_leak": {
+   "name": "Cellar leak sensor",
+   "platform": "zha",
+   "area": "cellar",
+   "device_class": "moisture"
+  },
+  "binary_sensor.doorbell": {
+   "name": "Doorbell",
+   "platform": "zwave_js",
+   "area": "hall",
+   "device_class": "occupancy"
+  },
+  "binary_sensor.garage_door_contact": {
+   "name": "Garage door",
+   "platform": "zha",
+   "area": "garage",
+   "device_class": "garage_door"
+  },
+  "binary_sensor.hall_motion": {
+   "name": "Hall motion",
+   "platform": "zha",
+   "area": "hall",
+   "device_class": "motion"
+  },
+  "binary_sensor.kitchen_leak": {
+   "name": "Kitchen leak sensor",
+   "platform": "zha",
+   "area": "kitchen",
+   "device_class": "moisture"
+  },
+  "binary_sensor.kitchen_smoke": {
+   "name": "Kitchen smoke detector",
+   "platform": "zwave_js",
+   "area": "kitchen",
+   "device_class": "smoke"
+  },
+  "binary_sensor.living_room_window": {
+   "name": "Living room window",
+   "platform": "zha",
+   "area": "living_room",
+   "device_class": "window"
+  },
+  "camera.garden": {
+   "name": "Garden camera",
+   "platform": "reolink",
+   "area": "garden"
+  },
+  "climate.bathroom": {
+   "name": "Bathroom thermostat",
+   "platform": "zwave_js",
+   "area": "bathroom"
+  },
+  "climate.living_room": {
+   "name": "Living room thermostat",
+   "platform": "zwave_js",
+   "area": "living_room"
+  },
+  "cover.bedroom_shutter": {
+   "name": "Bedroom shutter",
+   "platform": "zwave_js",
+   "area": "bedroom",
+   "device_class": "shutter"
+  },
+  "cover.living_room_shutter": {
+   "name": "Living room shutter",
+   "platform": "zwave_js",
+   "area": "living_room",
+   "device_class": "shutter"
+  },
+  "cover.terrace_awning": {
+   "name": "Terrace awning",
+   "platform": "zwave_js",
+   "area": "garden",
+   "device_class": "awning"
+  },
+  "light.bedroom": {
+   "name": "Bedroom light",
+   "platform": "hue",
+   "area": "bedroom"
+  },
+  "light.garden": {
+   "name": "Garden light",
+   "platform": "hue",
+   "area": "garden"
+  },
+  "light.hall": {
+   "name": "Hall light",
+   "platform": "hue",
+   "area": "hall"
+  },
+  "light.kitchen": {
+   "name": "Kitchen light",
+   "platform": "hue",
+   "area": "kitchen"
+  },
+  "light.living_room": {
+   "name": "Living room light",
+   "platform": "hue",
+   "area": "living_room"
+  },
+  "light.stairs": {
+   "name": "Stairs light",
+   "platform": "hue",
+   "area": "hall"
+  },
+  "lock.front_door": {
+   "name": "Front door",
+   "platform": "zwave_js",
+   "area": "hall"
+  },
+  "media_player.living_room": {
+   "name": "Living room speaker",
+   "platform": "cast",
+   "area": "living_room"
+  },
+  "sensor.bedroom_temperature": {
+   "name": "Bedroom temperature",
+   "platform": "zha",
+   "area": "bedroom",
+   "unit": "°C",
+   "device_class": "temperature"
+  },
+  "sensor.car_battery": {
+   "name": "Car battery",
+   "platform": "evse",
+   "area": "garage",
+   "unit": "%",
+   "device_class": "battery"
+  },
+  "sensor.cellar_humidity": {
+   "name": "Cellar humidity",
+   "platform": "zha",
+   "area": "cellar",
+   "unit": "%",
+   "device_class": "humidity"
+  },
+  "sensor.freezer_temperature": {
+   "name": "Freezer temperature",
+   "platform": "zha",
+   "area": "kitchen",
+   "unit": "°C",
+   "device_class": "temperature"
+  },
+  "sensor.grid_power": {
+   "name": "Grid power",
+   "platform": "p1",
+   "area": "garage",
+   "unit": "W",
+   "device_class": "power"
+  },
+  "sensor.hall_illuminance": {
+   "name": "Hall light level",
+   "platform": "zha",
+   "area": "hall",
+   "unit": "lx",
+   "device_class": "illuminance"
+  },
+  "sensor.hot_water_temperature": {
+   "name": "Hot water temperature",
+   "platform": "shelly",
+   "area": "cellar",
+   "unit": "°C",
+   "device_class": "temperature"
+  },
+  "sensor.outdoor_temperature": {
+   "name": "Outdoor temperature",
+   "platform": "weather_station",
+   "area": "garden",
+   "unit": "°C",
+   "device_class": "temperature"
+  },
+  "sensor.solar_power": {
+   "name": "Solar power",
+   "platform": "solax",
+   "area": "roof",
+   "unit": "W",
+   "device_class": "power"
+  },
+  "sensor.solar_yesterday": {
+   "name": "Solar yesterday",
+   "platform": "solax",
+   "area": "roof",
+   "unit": "kWh",
+   "device_class": "energy"
+  },
+  "sensor.washing_machine_power": {
+   "name": "Washing machine power",
+   "platform": "shelly",
+   "area": "bathroom",
+   "unit": "W",
+   "device_class": "power"
+  },
+  "sensor.wind_speed": {
+   "name": "Wind",
+   "platform": "weather_station",
+   "area": "garden",
+   "unit": "km/h",
+   "device_class": "wind_speed"
+  },
+  "switch.car_charger": {
+   "name": "Car charger",
+   "platform": "evse",
+   "area": "garage"
+  },
+  "switch.dehumidifier": {
+   "name": "Dehumidifier",
+   "platform": "zha",
+   "area": "cellar"
+  },
+  "switch.water_heater": {
+   "name": "Water heater",
+   "platform": "shelly",
+   "area": "cellar"
+  },
+  "vacuum.robot": {
+   "name": "Robot vacuum",
+   "platform": "roborock",
+   "area": "living_room"
+  },
+  "valve.main_water": {
+   "name": "Main water valve",
+   "platform": "zha",
+   "area": "cellar",
+   "device_class": "water"
+  }
+ }
+}

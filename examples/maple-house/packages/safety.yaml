@@ -1,0 +1,55 @@
+automation:
+- id: leak
+  alias: Water leak
+  triggers:
+  - {trigger: state, entity_id: [binary_sensor.cellar_leak, binary_sensor.kitchen_leak], to: "on"}
+  actions:
+  - {action: valve.close_valve, target: {entity_id: valve.main_water}}
+  - action: notify.family
+    data: {title: Water leak, message: "{{ trigger.to_state.name }}. The main valve is closed."}
+
+- id: smoke
+  alias: Smoke
+  triggers:
+  - {trigger: state, entity_id: binary_sensor.kitchen_smoke, to: "on"}
+  actions:
+  - {action: light.turn_on, target: {entity_id: [light.hall, light.stairs, light.bedroom]}, data: {brightness_pct: 100}}
+  - {action: cover.open_cover, target: {entity_id: [cover.living_room_shutter, cover.bedroom_shutter]}}
+  - {action: lock.unlock, target: {entity_id: lock.front_door}}
+  - {action: notify.family, data: {title: Smoke in the kitchen, message: Everybody out.}}
+
+- id: freezer
+  alias: Freezer too warm
+  triggers:
+  - {trigger: numeric_state, entity_id: sensor.freezer_temperature, above: -12, for: "00:15:00"}
+  actions:
+  - action: notify.family
+    data: {title: Freezer, message: "{{ states('sensor.freezer_temperature') }} °C for 15 minutes."}
+
+- id: night
+  alias: Close the house at 22:45
+  triggers:
+  - {trigger: time, at: "22:45:00"}
+  actions:
+  - {action: lock.lock, target: {entity_id: lock.front_door}}
+  - {action: cover.close_cover, target: {entity_id: [cover.living_room_shutter, cover.bedroom_shutter]}}
+  - {action: light.turn_off, target: {entity_id: [light.living_room, light.kitchen, light.garden]}}
+  - if: "{{ is_state('binary_sensor.garage_door', 'on') }}"
+    then:
+    - {action: notify.family, data: {title: Garage, message: The garage is still open.}}
+
+- id: away
+  alias: Nobody home
+  triggers:
+  - {trigger: state, entity_id: zone.home, to: "0", for: "00:10:00"}
+  actions:
+  - {action: lock.lock, target: {entity_id: lock.front_door}}
+  - {action: light.turn_off, target: {entity_id: [light.living_room, light.kitchen, light.hall]}}
+  - {action: script.pause_everything}
+
+script:
+  pause_everything:
+    alias: Pause everything
+    sequence:
+    - {action: media_player.media_pause, target: {entity_id: media_player.living_room}}
+    - {action: climate.set_temperature, target: {entity_id: climate.living_room}, data: {temperature: 16}}

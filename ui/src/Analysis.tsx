@@ -23,7 +23,7 @@ export function Analysis({ check }: { check: Checkup }) {
       <h1>{broken || risks ? `${broken} broken, ${risks} at risk` : 'Nothing broken, nothing at risk'}</h1>
       <p>{home.automations} automations, {home.scripts} scripts and the {home.devices} devices they use, each lost in turn.</p>
       {!check.knows_devices && <p className="hint">Your devices were guessed from the config, so missing entities cannot be found. Add <code>crashtest/devices.json</code>, made by <code>crashtest import</code>.</p>}
-      {home.assumed > 0 && <p className="hint">Without the real states, devices start from plausible ones: 20 °C, 0 W, closed. <code>crashtest import</code> reads the real ones.</p>}
+      {home.assumed > 0 && <p className="hint">{home.assumed} of {home.all_devices} entities had no value: they start from a plausible one (20 °C, 0 W, closed).{home.assumed > home.all_devices / 4 && <> <code>crashtest import</code> reads the real ones.</>}</p>}
       {home.unknown > home.devices / 10 && <p className="hint">{home.unknown} of these devices still had no value: losing them says little.</p>}
       {GROUPS.map(([kind, title, help]) => (
         <Group key={kind} title={title} help={help} found={check.findings.filter((f) => f.kind === kind)} />

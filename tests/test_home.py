@@ -213,3 +213,17 @@ def test_a_whole_network_is_lost(home):
     assert verdicts(run) == [True] * 4
     assert "no device on 'zwave'" in play("[{lose: {network: zwave}}]")["error"]
     assert "unreadable" in play("[{lose: {room: cellar}}]")["error"]
+
+
+def test_somebody_is_home_unless_told_otherwise(home):
+    light = {"automation": [{"id": "a", "alias": "A", "triggers": [{"trigger": "event", "event_type": "x"}],
+                             "conditions": [{"condition": "numeric_state", "entity_id": "zone.home", "above": 0}],
+                             "actions": [{"action": "light.turn_on", "target": {"entity_id": "light.l"}}]}]}
+    run = home(light)("""
+- event: {type: x}
+- expect: {light.l: on}
+- set: {light.l: off, zone.home: 0}
+- event: {type: x}
+- expect: {light.l: off}
+""")
+    assert verdicts(run) == [True, True]

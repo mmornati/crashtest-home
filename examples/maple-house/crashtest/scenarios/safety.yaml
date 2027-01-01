@@ -1,0 +1,22 @@
+- scenario: A leak at three in the morning closes the water and wakes us up
+  start: 2026-01-20 03:00:00
+  steps:
+  - set: {binary_sensor.cellar_leak: on}
+  - expect: {valve.main_water: closed}
+  - expect_called: {action: notify.family, title: leak, times: 1}
+
+- scenario: The freezer warms up, we know within 15 minutes
+  start: 2026-08-03 14:00:00
+  steps:
+  - set: {sensor.freezer_temperature: -9}
+  - wait: 14min
+  - expect_not_called: {action: notify.family}
+  - wait: 2min
+  - expect_called: {action: notify.family, title: Freezer}
+
+- scenario: The house closes itself at 22:45
+  start: 2026-01-20 22:00:00
+  given: {light.living_room: on, light.kitchen: on}
+  steps:
+  - until: "22:46"
+  - expect: {lock.front_door: locked, cover.living_room_shutter: closed, light.living_room: off, light.kitchen: off}

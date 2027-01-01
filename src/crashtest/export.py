@@ -200,6 +200,8 @@ def export(config_dir) -> dict:
             for entity_id in entities(re.sub(r"{#.*?#}", "", text, flags=re.S)):
                 used.setdefault(entity_id, {})[path] = None
     dummies = {entity_id: {} for entity_id in used}
+    if any("zone.home" in text for _, item in places(logic) for _, text in walk(item)):
+        dummies["zone.home"] = {"name": "People at home", "state": "1"}  # always there in Home Assistant
     dummies.update({e: spec for e, spec in known["entities"].items() if e.split(".")[0] in ENTITY_DOMAINS})
 
     for entity_id, saved in states.items():

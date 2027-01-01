@@ -7,3 +7,7 @@ node_modules/
 src/crashtest/ui/
 dist/
 transfer.tgz
+
+# Tokens, such as HA_TOKEN.
+.env
+.env.*

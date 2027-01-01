@@ -4,6 +4,7 @@
 
 First release.
 
+- `demo`: an invented home, Maple House, to try everything before you export yours.
 - `check`: a whole home analysed in one command.
 - `ui`: your home in the browser. Change, lose or freeze devices, follow each action back
   to its cause, save a scenario, change one without YAML.

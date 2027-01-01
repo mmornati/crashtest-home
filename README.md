@@ -14,29 +14,31 @@ cross a threshold, jump four hours: see what your home does, and why.
 - **Lose or freeze** a device, or a whole network, and find what breaks, or never recovers.
 - **Compare two versions** of your config: only the actions that change.
 
+**[See it crash](https://mmornati.github.io/crashtest-home/)**: four crash tests to play in your browser, and [a film of 90
+seconds](https://mmornati.github.io/crashtest-home/video/tour/) (voice: elevenlabs.io).
+
 Not affiliated with Home Assistant. Commands and scenarios that work with 1.0 keep
 working until 2.0.
 
 ## Try it
 
-With Docker, on the demo home of this repository:
+With Docker, on [Maple House](examples/maple-house), an invented home with three real bugs. Nothing of yours is needed:
 
 ```sh
-docker run --rm -p 127.0.0.1:8321:8321 -v "$PWD/examples/demo-home:/config:ro" \
-  ghcr.io/mmornati/crashtest-home:2026.12.4 ui /config --host 0.0.0.0
+docker run --rm -p 127.0.0.1:8321:8321 \
+  ghcr.io/mmornati/crashtest-home:2026.12.4 demo --host 0.0.0.0
 ```
 
-Then open http://127.0.0.1:8321. It runs on PCs, on a Raspberry Pi (64-bit) and on
+Then open http://127.0.0.1:8321, and lose the grid meter. It runs on PCs, on a Raspberry Pi (64-bit) and on
 Apple computers. The image tag is the Home Assistant version: take
-yours. For your own home, replace the path by your config directory. It is only
-ever read, and `secrets.yaml` is never opened.
+yours.
 
 Without Docker, use the Python that your Home Assistant needs (3.14 for 2026.12):
 
 ```sh
 (cd ui && npm ci && npm run build)
 uv venv --python 3.14 && uv pip install -e ".[run]" "homeassistant==2026.12.4"
-.venv/bin/crashtest ui examples/demo-home --scenarios my-scenarios/
+.venv/bin/crashtest demo
 ```
 
 ## Your own home
@@ -49,6 +51,8 @@ crashtest import http://192.168.1.10:8123 --config config -o config/crashtest   
 crashtest check config                                                          # what is wrong
 crashtest suggest config                                                        # first scenarios
 ```
+
+Your config is only ever read, and `secrets.yaml` is never opened.
 
 ## A scenario
 
@@ -72,6 +76,7 @@ if one fails. [All the steps](docs/scenarios.md).
 
 | Command | What it does |
 |---|---|
+| `crashtest demo` | an invented home, to try it or to copy |
 | `crashtest ui` | your home in the browser |
 | `crashtest check` | analyse the whole home, without writing anything |
 | `crashtest run` | play scenarios, with a report for people and one for CI |
@@ -95,6 +100,7 @@ fake](docs/how-it-works.md).
 
 - [Getting started](docs/start.md)
 - [Scenarios](docs/scenarios.md)
+- [A crash test on every change: GitOps](docs/gitops.md)
 - [In CI, with a config in Git](docs/ci.md)
 - [How it works, and its limits](docs/how-it-works.md)
 - [Contributing](CONTRIBUTING.md)

@@ -1,13 +1,17 @@
-name: Demo
-# The report of the demo home, on GitHub Pages.
+name: Site
+# The home page, the film, and two reports played by this very version, on GitHub Pages.
 on:
   push:
     branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
+# Two merges in a row: the second one waits, then replaces the first.
+concurrency:
+  group: pages
+  cancel-in-progress: false
 jobs:
-  demo:
+  site:
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -22,9 +26,7 @@ jobs:
       - run: pip install uv
       - run: cd ui && npm ci && npm run build
       - run: uv venv --python 3.14 && uv pip install -e ".[run]"
-      - run: |
-          .venv/bin/crashtest run examples/demo-home examples/demo-home/crashtest/scenarios --report out || true
-          mkdir site && cp out/report.html site/index.html
+      - run: .venv/bin/python site/build.py
       - uses: actions/upload-pages-artifact@v4
         with:
           path: site

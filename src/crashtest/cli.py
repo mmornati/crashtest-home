@@ -2,7 +2,9 @@ import argparse
 import json
 import os
 import re
+import shutil
 import sys
+import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
@@ -61,6 +63,10 @@ def main(argv=None):
     u.add_argument("--time-zone", default=None)
     u.add_argument("--host", default="127.0.0.1", help="change it only on a network you trust: there is no password")
     u.add_argument("--port", type=int, default=8321)
+    m = sub.add_parser("demo", help="try it on an invented home, without any file of yours")
+    m.add_argument("--copy", type=Path, metavar="DIR", help="write the home there, and stop")
+    m.add_argument("--host", default="127.0.0.1", help="0.0.0.0 in a container")
+    m.add_argument("--port", type=int, default=8321)
     c = sub.add_parser("chaos", help="lose the devices one by one")
     c.add_argument("home", type=Path)
     c.add_argument("scenarios", type=Path, nargs="*", help="situations to start from (default: the home as it is)")
@@ -316,6 +322,27 @@ def do_schema(args):
 def do_ui(args):
     from .server import serve
     serve(open_home(args.home), args.scenarios, args.start, args.time_zone, args.host, args.port)
+    return 0
+
+
+def demo_home():
+    """In the package, or in the sources when this is a checkout."""
+    packed = Path(__file__).parent / "demo"
+    return packed if packed.is_dir() else Path(__file__).parents[2] / "examples" / "maple-house"
+
+
+def do_demo(args):
+    from .server import serve
+    if args.copy:
+        if args.copy.exists():
+            sys.exit(f"{args.copy} is already there")
+        shutil.copytree(demo_home(), args.copy)
+        print(f"{args.copy}: an invented home, with three bugs to find. Start with: crashtest check {args.copy}")
+        return 0
+    with tempfile.TemporaryDirectory(prefix="crashtest-demo-") as folder:  # what you save goes with the demo
+        home = Path(folder) / "maple-house"
+        shutil.copytree(demo_home(), home)
+        serve(open_home(home), home / "crashtest" / "scenarios", "2026-06-15 12:00:00", None, args.host, args.port)
     return 0
 
 

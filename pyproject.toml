@@ -31,6 +31,9 @@ artifacts = ["src/crashtest/ui/index.html"]
 [tool.hatch.build.targets.wheel]
 packages = ["src/crashtest"]
 
+[tool.hatch.build.targets.wheel.force-include]
+"examples/maple-house" = "crashtest/demo"
+
 [tool.ruff]
 line-length = 120
 
