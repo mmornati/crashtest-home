@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { stringify } from 'yaml'
 import { Bench } from './Bench'
 import { House } from './House'
-import { api, useLive } from './live'
+import { api, useLive } from './api'
 import { clock, day, LOST, type Check, type Event } from './model'
 import { Timeline, type Mark } from './Timeline'
 
