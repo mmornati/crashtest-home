@@ -1,0 +1,19 @@
+- scenario: A window left open stops the heating, closing it brings it back
+  start: 2026-01-20 10:00:00
+  steps:
+  - set: {binary_sensor.living_room_window: on}
+  - wait: 3min
+  - expect: {climate.living_room: "off"}
+  - set: {binary_sensor.living_room_window: off}
+  - expect: {climate.living_room: heat}
+
+- scenario: The lights come on at sunset, only when somebody is home
+  start: 2026-10-10 17:00:00
+  given: {zone.home: 0}
+  steps:
+  - until: "21:00"
+  - expect: {light.garden: off}
+  - set: {zone.home: 2}
+  - wait: 24h
+  - expect: {light.garden: on}
+  - expect_called: {action: light.turn_on, times: 1}

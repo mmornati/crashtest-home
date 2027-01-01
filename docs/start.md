@@ -4,6 +4,12 @@ From nothing to a first scenario on your own home, in about 20 minutes. You need
 and a terminal on Linux or macOS (on Windows, use WSL). Nothing is installed in your
 Home Assistant, and nothing is ever written to it.
 
+Only curious? This opens an invented home at http://127.0.0.1:8321, with three bugs to find:
+
+```sh
+docker run --rm -p 127.0.0.1:8321:8321 ghcr.io/mmornati/crashtest-home:2026.12.4 demo --host 0.0.0.0
+```
+
 ## 1. A copy of your config
 
 Make a directory, and put a copy of your Home Assistant config in `config`:
@@ -107,7 +113,7 @@ crashtest run config config/crashtest/scenarios
 ```
 
 Green: what you care about still works. With a config in Git, [let CI do
-it](ci.md) on each pull request.
+it](gitops.md) on each pull request.
 
 ## When it does not work
 

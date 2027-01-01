@@ -28,8 +28,9 @@ def facts(result):
         lines.append("Your devices were guessed from the config, so missing entities cannot be found. "
                      "Add crashtest/devices.json: see `crashtest import`.")
     if home["assumed"]:
-        lines.append("Without the real states, devices start from plausible ones (20 °C, 0 W, closed). "
-                     "Read the real ones with `crashtest import`.")
+        lines.append(f"{home['assumed']} of {home['all_devices']} entities had no value: they start from a "
+                     "plausible one (20 °C, 0 W, closed)." + (" Read the real ones with `crashtest import`."
+                                                if home["assumed"] > home["all_devices"] / 4 else ""))
     if home["unknown"] > home["devices"] / 10:
         lines.append(f"{home['unknown']} of these devices still start as `unknown`: losing them says little.")
     if played["total"]:

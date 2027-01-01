@@ -1,0 +1,126 @@
+{
+  "langs": [
+    "en"
+  ],
+  "engine": "elevenlabs",
+  "voices": {
+    "elevenlabs": {
+      "en": {
+        "voice": "Hank - Deep and Engaging Narrator",
+        "model": "Eleven v4"
+      }
+    }
+  },
+  "scenes": [
+    {
+      "id": "night",
+      "min": 8,
+      "tail": 0.9,
+      "chapter": {
+        "en": "Three in the morning"
+      },
+      "en": [
+        "It is three in the morning.",
+        "Water is running in the cellar.",
+        "Will your house close the valve?",
+        "Are you sure?"
+      ]
+    },
+    {
+      "id": "problem",
+      "min": 9,
+      "tail": 0.9,
+      "chapter": {
+        "en": "The problem"
+      },
+      "en": [
+        "Home Assistant tells you that your config is valid.",
+        "Not that it works.",
+        "That, you learn the hard way:",
+        "a sensor dies, a battery runs flat, and nobody is home."
+      ]
+    },
+    {
+      "id": "idea",
+      "min": 10,
+      "tail": 0.9,
+      "chapter": {
+        "en": "The idea"
+      },
+      "en": [
+        "CrashTest Home runs your real automations, in the real Home Assistant.",
+        "The devices are fake.",
+        "And the clock is ours:",
+        "a whole day passes in seconds."
+      ]
+    },
+    {
+      "id": "crash",
+      "min": 14,
+      "tail": 0.9,
+      "chapter": {
+        "en": "One lost minute"
+      },
+      "en": [
+        "Look.",
+        "The sun is out, and the dehumidifier runs for free.",
+        "Now, we take away the power meter.",
+        "For one minute.",
+        "The meter comes back.",
+        "The dehumidifier does not.",
+        "One click tells you why."
+      ]
+    },
+    {
+      "id": "check",
+      "min": 10,
+      "tail": 0.9,
+      "chapter": {
+        "en": "One command"
+      },
+      "en": [
+        "One command checks the whole house.",
+        "What no longer exists. What fails.",
+        "What breaks when a device is lost."
+      ]
+    },
+    {
+      "id": "ci",
+      "min": 11,
+      "tail": 0.9,
+      "chapter": {
+        "en": "Before the merge"
+      },
+      "en": [
+        "Your config is in Git?",
+        "Every pull request gets its own crash test.",
+        "You see what changes, before it reaches your home."
+      ]
+    },
+    {
+      "id": "uses",
+      "min": 9,
+      "tail": 0.9,
+      "chapter": {
+        "en": "When to use it"
+      },
+      "en": [
+        "Before a big cleanup.",
+        "Before an upgrade.",
+        "And after every bad surprise, so that it never happens twice."
+      ]
+    },
+    {
+      "id": "end",
+      "min": 9,
+      "tail": 0.9,
+      "chapter": {
+        "en": "Break it first"
+      },
+      "en": [
+        "Your real house is never touched.",
+        "Break your smart home, before it breaks on you."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,5 @@
+# Maple House: an invented home, in the shape of a real one. Nothing here belongs to anybody.
+homeassistant:
+  name: Maple House
+  time_zone: Europe/Paris
+  packages: !include_dir_named packages

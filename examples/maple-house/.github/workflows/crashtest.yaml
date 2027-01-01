@@ -1,0 +1,16 @@
+name: CrashTest
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  crashtest:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7
+    - uses: mmornati/crashtest-home@v1
+      id: crashtest
+    - uses: actions/upload-artifact@v7
+      if: always()
+      with:
+        name: crashtest
+        path: ${{ steps.crashtest.outputs.report }}

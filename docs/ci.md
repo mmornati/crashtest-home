@@ -1,5 +1,7 @@
 # In CI, with a config in Git
 
+The reference. For the whole way from a branch to your home, see [A crash test on every change](gitops.md).
+
 ```yaml
 - uses: actions/checkout@v7
 - uses: mmornati/crashtest-home@v1

@@ -12,6 +12,7 @@ LABEL org.opencontainers.image.source=https://github.com/mmornati/crashtest-home
       org.opencontainers.image.licenses=Apache-2.0
 RUN pip install --no-cache-dir --no-deps "time-machine==3.6.0"
 COPY src/crashtest /opt/crashtest/crashtest
+COPY examples/maple-house /opt/crashtest/crashtest/demo
 COPY --from=ui /build/src/crashtest/ui /opt/crashtest/crashtest/ui
 ENV PYTHONPATH=/opt/crashtest
 # The official image leaves most of its libraries uncompiled, and each simulated home is a new process:
