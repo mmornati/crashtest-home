@@ -43,10 +43,10 @@ class Reader:
         self.loader = Loader
 
     def load(self, path: Path):
-        path = path.resolve()
-        if not path.is_relative_to(self.root):
-            self.warnings.append(f"include outside the config directory ignored: {path}")
+        if why := devices.off_limits(self.root, path):
+            self.warnings.append(f"include {why} ignored: {path}")
             return None
+        path = path.resolve()
         if not path.is_file():
             self.warnings.append(f"missing include: {path.relative_to(self.root)}")
             return None
@@ -185,6 +185,9 @@ def export(config_dir) -> dict:
     texts = {}
     for folder, pattern in (("custom_templates", "*.jinja"), ("blueprints", "*.yaml")):
         for path in sorted((root / folder).rglob(pattern)):
+            if why := devices.off_limits(root, path):
+                reader.warnings.append(f"file {why} ignored: {path.relative_to(root)}")
+                continue
             texts[str(path.relative_to(root))] = path.read_text(encoding="utf-8")
 
     used, actions = {}, {}

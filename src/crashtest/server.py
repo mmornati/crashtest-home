@@ -2,11 +2,14 @@
 import asyncio
 import json
 import re
+import threading
 from datetime import datetime
+from ipaddress import ip_address
 from pathlib import Path
 
 import yaml
 from aiohttp import WSMsgType, web
+from yarl import URL
 
 from .chaos import situation
 from .check import check as check_home
@@ -16,18 +19,29 @@ from .simulation import Simulation, SimulationError
 PAGE = Path(__file__).parent / "ui" / "index.html"
 SNAPSHOT, FOLDER, DEFAULTS = (web.AppKey(n, object) for n in ("snapshot", "folder", "defaults"))
 CHECK = web.AppKey("check", dict)
-LOCAL = web.AppKey("local", bool)
+NAMES = web.AppKey("names", set)
+HOMES = web.AppKey("homes", threading.BoundedSemaphore)
+MOST_HOMES = 8  # open at the same time: each one is a process of a few hundred megabytes
 # What a scenario can do, plus what only a person looking at a screen needs.
 VERBS = {"set", "lose", "restore", "wait", "until", "freeze", "unfreeze", "event", "mqtt", "device", "respond",
          "expect", "expect_called", "expect_not_called"}
 
 
+def known(host, names):
+    """A web site can make its own name point to this computer, and then counts as us for the browser.
+    It cannot do that with `localhost` or with an address: any other name must have been given."""
+    try:
+        name = (URL(f"http://{host}").host or "").lower().rstrip(".")
+        return name in names or bool(ip_address(name))
+    except ValueError:
+        return False
+
+
 @web.middleware
-async def local_only(request, handler):
+async def ours_only(request, handler):
     """Another web site open in the same browser must not reach us."""
-    host = request.host.rsplit(":", 1)[0]
-    if request.app[LOCAL] and host not in ("localhost", "127.0.0.1", "[::1]"):
-        raise web.HTTPForbidden(text="wrong host")  # a foreign name made to point here
+    if not known(request.host, request.app[NAMES]):
+        raise web.HTTPForbidden(text="wrong host: to open the interface under this name, start it with --allow-host")
     origin = request.headers.get("Origin")
     if origin and origin.split("://")[-1] != request.host:
         raise web.HTTPForbidden(text="wrong origin")
@@ -147,14 +161,32 @@ async def live(request):
     ws = web.WebSocketResponse(heartbeat=30, max_msg_size=1 << 20)
     await ws.prepare(request)
     sim = player = None
+    counted = gone = False
+    busy = threading.Lock()
+
+    def leave():
+        """In a thread, which goes on to the end even when this request is cancelled: the browser is gone.
+        A home that was just starting is waited for, then closed like any other."""
+        nonlocal gone
+        with busy:
+            gone = True
+            try:
+                if sim:
+                    sim.close()
+            finally:
+                if counted:
+                    request.app[HOMES].release()
 
     def answer(at, **more):
         return {"time": sim.time, "events": sim.events[at:], **more}
 
     def obey(order):
-        nonlocal sim, player
+        nonlocal sim, player, counted
         do = order["do"]
         if do == "start":
+            if not counted and not request.app[HOMES].acquire(blocking=False):
+                raise SimulationError(f"{MOST_HOMES} homes are already open: close a tab")
+            counted = True
             if sim:
                 sim.close()
             defaults = request.app[DEFAULTS]
@@ -187,25 +219,34 @@ async def live(request):
             raise SimulationError(f"unknown order: {do}")
         return answer(at, checks=getattr(player, do)(order["arg"]) or [])
 
+    def obey_alone(order):
+        with busy:
+            if gone:
+                raise SimulationError("the browser is gone")
+            return obey(order)
+
     try:
         async for message in ws:
             if message.type != WSMsgType.TEXT:
                 continue
-            order = json.loads(message.data)
+            order = {}
             try:
-                reply = await asyncio.to_thread(obey, order)
-            except (SimulationError, ScenarioError, KeyError, TypeError, ValueError) as err:
+                order = json.loads(message.data)
+                reply = await asyncio.to_thread(obey_alone, order)
+            except (SimulationError, ScenarioError, KeyError, TypeError, ValueError, AttributeError) as err:
                 reply = {"error": str(err), "time": sim and sim.time, "events": []}
-            await ws.send_str(json.dumps({"id": order.get("id"), **reply}, default=str, ensure_ascii=False))
+            number = order.get("id") if isinstance(order, dict) else None
+            await ws.send_str(json.dumps({"id": number, **reply}, default=str, ensure_ascii=False))
     finally:
-        if sim:
-            await asyncio.to_thread(sim.close)
+        # Shielded: the server cancels us when the browser leaves, and a job still waiting for its thread with us.
+        await asyncio.shield(asyncio.get_running_loop().run_in_executor(None, leave))
     return ws
 
 
-def application(snapshot, folder=None, start=None, time_zone=None, local=True):
-    app = web.Application(middlewares=[local_only], client_max_size=1 << 20)
-    app[LOCAL] = local
+def application(snapshot, folder=None, start=None, time_zone=None, names=()):
+    app = web.Application(middlewares=[ours_only], client_max_size=1 << 20)
+    app[NAMES] = {"localhost", *(n.lower() for n in names)}
+    app[HOMES] = threading.BoundedSemaphore(MOST_HOMES)
     app[SNAPSHOT], app[FOLDER] = snapshot, folder
     app[DEFAULTS] = {"start": start, "time_zone": time_zone or snapshot.get("time_zone")}
     app[CHECK] = {"running": False}
@@ -217,7 +258,7 @@ def application(snapshot, folder=None, start=None, time_zone=None, local=True):
     return app
 
 
-def serve(snapshot, folder, start, time_zone, host, port):
-    local = host in ("127.0.0.1", "localhost", "::1")
-    web.run_app(application(snapshot, folder, start, time_zone, local), host=host, port=port,
+def serve(snapshot, folder, start, time_zone, host, port, names=()):
+    web.run_app(application(snapshot, folder, start, time_zone, names), host=host, port=port,
+                shutdown_timeout=2,  # an open page would hold Ctrl+C back for a minute
                 print=lambda *_: print(f"CrashTest Home is on http://{host}:{port} (Ctrl+C to stop)"))

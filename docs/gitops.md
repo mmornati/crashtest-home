@@ -65,7 +65,7 @@ A YAML diff says what you typed. This one says what your home will do differentl
         with: {path: before, ref: "${{ github.base_ref }}"}
       - run: |
           mkdir out
-          docker run --rm --network none -v "$PWD/before:/before:ro" -v "$PWD/after:/after:ro" -v "$PWD/out:/out" \
+          docker run --rm --pull always --network none -v "$PWD/before:/before:ro" -v "$PWD/after:/after:ro" -v "$PWD/out:/out" \
             ghcr.io/mmornati/crashtest-home:$(cat after/.HA_VERSION) \
             diff /before /after /after/crashtest/scenarios --summary /out/changes.md
           cat out/changes.md >> "$GITHUB_STEP_SUMMARY"

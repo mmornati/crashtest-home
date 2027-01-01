@@ -110,3 +110,66 @@ def test_the_analysis_runs_once_and_is_kept(client):
             await asyncio.sleep(0.1)
         assert state["error"] is None and state["result"]["home"]["automations"] == 1
     client(test)
+
+
+def test_only_our_own_names(home):
+    folder = home("automation: []").folder
+
+    async def main():
+        async with TestClient(TestServer(application(export(folder), names=["NAS.lan"]))) as c:
+            async def status(host, path="/api/scenarios"):
+                return (await c.get(path, headers={"Host": host, "Origin": f"http://{host}"})).status
+            for host in ("localhost:8321", "127.0.0.1", "192.168.1.10:8321", "[::1]:8321", "nas.lan:8321"):
+                assert await status(host) == 200, host
+            # A site that makes its own name point here: same origin for the browser, not for us.
+            for host in ("evil.example:8321", "localhost.evil.example", "127.0.0.1.evil.example", "nas", ""):
+                assert await status(host) == 403, host
+            assert await status("evil.example", "/api/live") == 403
+    asyncio.run(main())
+
+
+def test_too_many_homes_and_unreadable_orders(client, monkeypatch):
+    monkeypatch.setattr("crashtest.server.MOST_HOMES", 1)
+
+    async def test(c, folder):
+        async def ask(ws, text):
+            await ws.send_str(text)
+            return json.loads((await ws.receive()).data)
+        start = json.dumps({"do": "start", "start": "2026-01-10 18:00:00"})
+        async with c.ws_connect("/api/live") as one, c.ws_connect("/api/live") as two:
+            for text in ("not json", "[]", '"x"', "{}", '{"do": "set", "arg": 1}'):
+                assert (await ask(one, text))["error"], text
+            for _ in range(2):  # starting again takes no other place
+                assert (await ask(one, start))["home"]
+            assert "already open" in (await ask(two, start))["error"]
+            await one.close()
+            for _ in range(100):
+                if "error" not in (found := await ask(two, start)):
+                    break
+                await asyncio.sleep(0.1)
+            assert "home" in found, found
+    client(test)
+
+
+def test_a_browser_that_leaves_takes_its_home_away(home):
+    """Even with every thread busy, when the cleanup itself has to wait."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from crashtest.server import HOMES, MOST_HOMES
+    app = application(export(home("automation: []").folder))
+
+    async def main():
+        asyncio.get_running_loop().set_default_executor(ThreadPoolExecutor(2))
+        async with TestClient(TestServer(app)) as c:
+            async def visit():
+                ws = await c.ws_connect("/api/live")
+                await ws.send_str(json.dumps({"do": "start", "start": "2026-01-10 18:00:00"}))
+                await ws.receive()
+                await ws.close()
+            await asyncio.gather(*(visit() for _ in range(MOST_HOMES)))
+            for _ in range(200):
+                if app[HOMES]._value == MOST_HOMES:
+                    return
+                await asyncio.sleep(0.1)
+        raise AssertionError(f"{MOST_HOMES - app[HOMES]._value} homes never closed")
+    asyncio.run(main())

@@ -2,22 +2,18 @@
 
 Two GETs on the history API of a running Home Assistant.
 """
-import json
 import urllib.parse
-import urllib.request
 from datetime import datetime, timedelta
 
 from .scenario import SimulationError
 from .simulation import Simulation
 from .states import clean
+from .states import get as ask
 
 
 def read(url, token, start: datetime, hours=24, timeout=300):
-    base, headers = url.rstrip("/"), {"Authorization": f"Bearer {token}"}
-
     def get(path):
-        with urllib.request.urlopen(urllib.request.Request(base + path, headers=headers), timeout=timeout) as answer:
-            return json.load(answer)
+        return ask(url, token, path, timeout)
     ids = sorted(s["entity_id"] for s in get("/api/states"))
     end = start + timedelta(hours=hours)
     given, changes = {}, []

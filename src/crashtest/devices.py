@@ -93,16 +93,26 @@ class Cleaner:
         return node
 
 
+def off_limits(root, path):
+    """Why this file of the config must not be read, links followed. None: it may."""
+    real = path.resolve()
+    if not real.is_relative_to(root):
+        return "outside the config directory"
+    if "secrets.yaml" in (path.name.lower(), real.name.lower()) or ".storage" in real.relative_to(root).parts:
+        return "that holds secrets"
+    return None
+
+
 def named_in(root):
     """Is this entity id somewhere in the config? Read once, and only if there is an address to look for."""
-    ids = None
+    root, ids = Path(root).resolve(), None
 
     def named(entity_id):
         nonlocal ids
         if ids is None:
             ids = set()
             for path in root.rglob("*"):
-                if (path.suffix in (".yaml", ".yml", ".jinja") and path.name != "secrets.yaml"
+                if (path.suffix in (".yaml", ".yml", ".jinja") and not off_limits(root, path)
                         and not any(part.startswith(".") for part in path.relative_to(root).parts)):
                     ids.update(re.findall(r"\w+\.\w+", path.read_text(encoding="utf-8", errors="replace")))
         return entity_id in ids

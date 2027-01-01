@@ -97,3 +97,36 @@ def test_assumed_states_never_replace_real_ones():
     assert {e: s.get("state") for e, s in filled["dummies"].items()} == {
         "sensor.a": 20, "sensor.b": "7", "sensor.c": None, "select.d": "eco", "sensor.e": "2026-01-10T12:00:00+00:00"}
     assert count == 3 and "state" not in home["dummies"]["sensor.a"]
+
+
+@pytest.mark.parametrize("command", [["states"], ["import"], ["day", "--start", "2026-01-01T00:00:00+00:00"]])
+def test_the_token_never_follows_a_redirection(command, monkeypatch, tmp_path):
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    from threading import Thread
+    asked = []
+
+    class Elsewhere(BaseHTTPRequestHandler):
+        def do_GET(self):
+            asked.append(self.path)
+            self.send_error(404)
+
+        def log_message(self, *_):
+            pass
+
+    class Here(Elsewhere):
+        def do_GET(self):
+            self.send_response(302)
+            self.send_header("Location", f"http://127.0.0.1:{elsewhere.server_port}/x")
+            self.end_headers()
+    here, elsewhere = HTTPServer(("127.0.0.1", 0), Here), HTTPServer(("127.0.0.1", 0), Elsewhere)
+    for server in (here, elsewhere):
+        Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setenv("HA_TOKEN", "t")
+    try:
+        with pytest.raises(SystemExit, match="The token was not sent there"):
+            main([command[0], f"http://127.0.0.1:{here.server_port}", *command[1:], "-o", str(tmp_path / "out")])
+    finally:
+        for server in (here, elsewhere):
+            server.shutdown()
+            server.server_close()
+    assert asked == []
