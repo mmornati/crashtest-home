@@ -68,10 +68,14 @@ def provided_by(logic):
     """Entity ids the config itself computes: never dummies."""
     ids = {f"sensor.{key}" for key in logic.get("utility_meter", {})}
     for block in logic.get("template", []):
-        for value in block.values():
+        for kind, value in block.items():
             for item in value if isinstance(value, list) else [value]:
-                if isinstance(item, dict) and item.get("default_entity_id"):
+                if not isinstance(item, dict):
+                    continue
+                if item.get("default_entity_id"):
                     ids.add(item["default_entity_id"])
+                elif item.get("name") and "{" not in str(item["name"]):
+                    ids.add(f"{kind}.{slugify(str(item['name']))}")
     for domain in ("sensor", "binary_sensor"):
         for item in logic.get(domain, []):
             sensors = item.get("sensors") or {}
@@ -361,6 +365,15 @@ class Home:
                           "area": self.snapshot.get("areas", {}).get(spec.get("area")),
                           "platform": spec.get("platform"), "attributes": attributes})
         return sorted(found, key=lambda e: e["entity_id"])
+
+    def states(self, domains):
+        """Only the states, and only of these domains: a big home has thousands of entities."""
+        return {s.entity_id: s.state for s in self.hass.states.async_all(domains)}
+
+    def unknown_actions(self, actions):
+        """Actions of integrations that are here, that they do not have."""
+        return [a for a in actions
+                if a.split(".")[0] in self.loaded and not self.hass.services.has_service(*a.split("."))]
 
     def summary(self):
         automations = self.hass.states.async_all("automation")

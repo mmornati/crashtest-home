@@ -20,8 +20,15 @@ export type Run = {
 }
 export type Summary = { automations: number; invalid: string[]; scripts: number; dummies: number }
 export type Loss = {
-  entity_id: string; errors: string[]; reactions: string[]
+  entity_id: string; situation?: string; errors: string[]; reactions: string[]
   stuck: { entity_id: string; before: string; after: string }[]
+}
+export type Finding = { level: 'broken' | 'risk'; kind: string; subject: string; text: string; where: string[] }
+export type Checkup = {
+  home: Summary & { devices: number; unknown: number; all_devices: number }; knows_devices: boolean
+  findings: Finding[]; losses: Loss[]
+  scenarios: { total: number; passed: number }
+  coverage: { automations: number; played: number; never: string[] }
 }
 export type Step = Record<string, unknown>
 

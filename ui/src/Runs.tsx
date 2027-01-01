@@ -126,14 +126,14 @@ export function Scenarios() {
   )
 }
 
-function Losses({ found }: { found: Loss[] }) {
+export function Losses({ found }: { found: Loss[] }) {
   if (!found.length) return <p className="notice">This scenario touches no device, so there is nothing to lose.</p>
   const order = (l: Loss) => (l.stuck.length || l.errors.length ? 0 : l.reactions.length ? 1 : 2)
   return (
     <section className="losses" aria-label="What each loss does">
       {[...found].sort((a, b) => order(a) - order(b)).map((l) => (
-        <div key={l.entity_id} className={order(l) === 0 ? 'fail' : ''}>
-          <h3>Without <code>{l.entity_id}</code></h3>
+        <div key={`${l.entity_id} ${l.situation ?? ''}`} className={order(l) === 0 ? 'fail' : ''}>
+          <h3>Without <code>{l.entity_id}</code>{l.situation && <small>, in “{l.situation}”</small>}</h3>
           <ul>
             {l.stuck.map((s) => <li key={s.entity_id} className="bad"><code>{s.entity_id}</code> was {s.before}. It stays {s.after}, even once the device is back.</li>)}
             {l.errors.map((e) => <li key={e} className="bad">Breaks: {e}</li>)}

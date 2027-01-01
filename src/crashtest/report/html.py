@@ -39,13 +39,14 @@ def slim(run):
             "steps": [{**s, "events": [moved_to(i) for i in s["events"]]} for s in run["steps"]]}
 
 
-def render(runs, ha_version):
+def render(runs, ha_version, check=None):
     if not PAGE.is_file():
         return None
     page = PAGE.read_text(encoding="utf-8")
     if page.count(SLOT) != 1:
         raise RuntimeError("the interface was built without a place for the report's data")
-    data = json.dumps({"ha_version": ha_version, "runs": [slim(r) for r in runs]}, ensure_ascii=False, default=str)
+    data = {"ha_version": ha_version, "runs": [slim(r) for r in runs], "check": check}
+    data = json.dumps(data, ensure_ascii=False, default=str)
     # Ten times smaller, and nothing in a name or a message can end the block.
     packed = base64.b64encode(gzip.compress(data.encode(), mtime=0)).decode()
     return page.replace(SLOT, SLOT.replace("></", f">{packed}</"))

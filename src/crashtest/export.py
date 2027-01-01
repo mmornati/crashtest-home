@@ -23,7 +23,7 @@ ENTITY_DOMAINS = (
     "alarm_control_panel binary_sensor button calendar camera climate cover device_tracker event fan "
     "humidifier image lawn_mower light lock media_player notify number person plant remote select sensor "
     "siren switch text todo update vacuum valve water_heater weather").split()
-ENTITY = re.compile(rf"(?<![\w.])(?:states\.)?((?:{'|'.join(ENTITY_DOMAINS)})\.[a-z0-9_]*[a-z0-9])(?![\w(*])")
+ENTITY = re.compile(rf"(?<![\w.])(?:states\.)?((?:{'|'.join(ENTITY_DOMAINS)})\.[a-z0-9_]*[a-z0-9])(?![\w(*]|['\"]\s*~)")
 VERBS = re.compile(r"\.(turn_o(n|ff)|toggle|(open|close|stop)_cover|set_\w+|select_option|press)$")
 ACTION = re.compile(r"[a-z0-9_]+\.[a-z0-9_]+")
 
@@ -118,6 +118,38 @@ def entities(text):
     return [e for e in ENTITY.findall(text) if not VERBS.search(e)]
 
 
+LABELS = ("alias", "name", "friendly_name", "id", "unique_id", "default_entity_id")
+
+
+def places(logic):
+    """Each piece of the config with the name a person knows it by."""
+    for domain, content in logic.items():
+        for block in as_list(content) if isinstance(content, list) else [content]:
+            if domain == "template" and isinstance(block, dict):
+                # One block can hold many sensors, and a trigger they share.
+                items = [(kind, i) for kind, v in block.items() for i in as_list(v)]
+            elif isinstance(content, dict):
+                if domain == "script":  # `fields` only documents it, with made-up examples
+                    content = {k: {**v, "fields": None} if isinstance(v, dict) else v for k, v in content.items()}
+                items = [(domain, {"alias": (v or {}).get("alias") or k, "body": v}) if isinstance(v, dict)
+                         else (domain, {"alias": k, "body": v}) for k, v in content.items()]
+            else:
+                items = [(domain, block)]
+            for kind, item in items:
+                label = next((item[k] for k in LABELS if isinstance(item, dict) and item.get(k)), None)
+                kind = f"template {kind}" if domain == "template" else kind
+                yield f"{kind}: {label}" if label else kind, item
+
+
+def made_in_yaml(config):
+    """Names that integrations we do not run may give to their entities: those are not in the registry."""
+    found = set()
+    for key, text in walk(config):
+        if key in (*LABELS, "object_id", None) or len(text) < 60:
+            found.add(re.sub(r"[^a-z0-9]+", "_", text.lower().split(".")[-1]).strip("_"))
+    return found
+
+
 def export(config_dir) -> dict:
     root = Path(config_dir).resolve()
     reader = Reader(root)
@@ -155,22 +187,29 @@ def export(config_dir) -> dict:
         for path in sorted((root / folder).rglob(pattern)):
             texts[str(path.relative_to(root))] = path.read_text(encoding="utf-8")
 
-    dummies, actions = {}, set()
-    for key, text in walk(logic):
-        if key in ("action", "service") and ACTION.fullmatch(text):
-            actions.add(text)
-        else:
-            for entity_id in entities(text):
-                dummies.setdefault(entity_id, {})
+    used, actions = {}, {}
+    for place, item in places(logic):
+        for key, text in walk(item):
+            if key in ("action", "service") and ACTION.fullmatch(text):
+                actions.setdefault(text, {})[place] = None
+            else:
+                for entity_id in entities(text):
+                    used.setdefault(entity_id, {})[place] = None
     for path, text in texts.items():
         if path.endswith(".jinja"):
             for entity_id in entities(re.sub(r"{#.*?#}", "", text, flags=re.S)):
-                dummies.setdefault(entity_id, {})
+                used.setdefault(entity_id, {})[path] = None
+    dummies = {entity_id: {} for entity_id in used}
     dummies.update({e: spec for e, spec in known["entities"].items() if e.split(".")[0] in ENTITY_DOMAINS})
 
     for entity_id, saved in states.items():
         if entity_id in dummies:
             dummies[entity_id] = {**dummies[entity_id], **saved}
+
+    # Named by the config, but nowhere to be seen. Without a list of devices, nobody can tell.
+    there = {**known["entities"], **states}
+    elsewhere = made_in_yaml({d: v for d, v in merged.items() if d not in logic or d in ("sensor", "binary_sensor")})
+    missing = [e for e in used if e not in there and e.split(".")[1] not in elsewhere] if known["entities"] else []
 
     version = root / ".HA_VERSION"
     return {
@@ -178,7 +217,8 @@ def export(config_dir) -> dict:
         "ha_version": version.read_text().strip() if version.is_file() else None,
         # No coordinates on purpose: a snapshot may be shared.
         "time_zone": core.get("time_zone") or known["time_zone"],
-        "logic": logic, "files": texts, "actions": sorted(actions),
+        "logic": logic, "files": texts, "actions": {a: list(w) for a, w in sorted(actions.items())},
+        "used": {e: list(w) for e, w in sorted(used.items())}, "missing": sorted(missing),
         "dummies": dict(sorted(dummies.items())), "areas": known.get("areas", {}), "warnings": reader.warnings,
     }
 

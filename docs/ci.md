@@ -23,6 +23,23 @@ docker run --rm --network none -v "$PWD:/config:ro" -v "$PWD/out:/out" \
   run /config /config/crashtest/scenarios --report /out
 ```
 
+## Without a scenario
+
+```sh
+crashtest check /config --report out/
+```
+
+It needs nothing but your config. It looks for automations that Home Assistant refuses,
+entities and actions that do not exist, and errors on an ordinary day. Then it loses each
+device that your config uses, one at a time. It plays `crashtest/scenarios` too, if you
+have some, and lists the automations that none of them makes run.
+
+- `--strict` exits with 1 when something is broken: for a CI.
+- `--deep` also loses each device in the middle of each scenario. Slow, and the best way
+  to find what never recovers.
+
+Entities that do not exist are only found with the list of your devices, just below.
+
 ## Your devices
 
 `.storage` knows your devices but must not be in Git: it holds tokens. Where Home
