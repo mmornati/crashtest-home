@@ -61,3 +61,5 @@ footer { background: var(--ink); color: #d5dfe4; padding: 2rem clamp(1rem, 4vw, 
 @media (max-width: 620px) { .says { min-height: 12rem; } #clock { font-size: 1.25rem; left: 0.7rem; } .top nav { gap: 0 1rem; } #tests button { padding: 0.6rem 0.7rem; font-size: 0.95rem; } }
 @media (prefers-reduced-motion: reduce) { *, ::before { animation: none !important; transition: none !important; } html { scroll-behavior: auto; } }
 @media (min-width: 1150px) { .steps { grid-template-columns: 1.3fr 1fr 1fr; } }
+.start .watch { margin-top: 3rem; } .start .watch small { font-size: 1.05rem; font-weight: 500; }
+.start .screen + .row { margin-top: 1.6rem; }
