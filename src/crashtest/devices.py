@@ -43,7 +43,7 @@ class Cleaner:
     """
 
     def __init__(self, registered, named=lambda entity_id: False):
-        self.named, self.numbers, self.kept = named, {}, set()
+        self.named, self.numbers, self.kept, self.ids = named, {}, set(), {}
         # Names often end with half of an address ("shelly-12ab34"): only the registry tells them from a word.
         self.known, serials = {}, set()
         for device in registered:
@@ -75,17 +75,22 @@ class Cleaner:
                         text)
 
     def entity(self, entity_id):
-        if (clean := self.text(entity_id)) != entity_id and self.named(entity_id):
-            self.kept.add(entity_id)
-            return entity_id
-        return clean
+        if entity_id not in self.ids:
+            clean = self.text(entity_id)
+            if clean != entity_id and self.named(entity_id):
+                self.kept.add(entity_id)
+                clean = entity_id
+            self.ids[entity_id] = clean
+        return self.ids[entity_id]
 
     def walk(self, node):
         if isinstance(node, dict):
             return {self.text(k): self.walk(v) for k, v in node.items()}
         if isinstance(node, list):
             return [self.walk(v) for v in node]
-        return self.text(node) if isinstance(node, str) else node
+        if isinstance(node, str):  # members of a group are entity ids too
+            return self.ids.get(node) or self.text(node)
+        return node
 
 
 def named_in(root):
@@ -145,7 +150,7 @@ def build(registry, areas, registered, helpers, time_zone, named=lambda entity_i
     return {"format": 1, "time_zone": time_zone, "areas": cleaner.walk(areas), "helpers": cleaner.walk(found),
             "entities": dict(sorted((renamed[e], cleaner.walk(spec)) for e, spec in entities.items())),
             "ids": {i: renamed[e] for i, e in ids.items()},
-            "devices": cleaner.walk({d["id"]: d.get("name_by_user") or d.get("name") for d in registered})}, renamed
+            "devices": cleaner.walk({d["id"]: d.get("name_by_user") or d.get("name") for d in registered})}, cleaner
 
 
 def read(config_dir, kept_ids=None) -> dict | None:

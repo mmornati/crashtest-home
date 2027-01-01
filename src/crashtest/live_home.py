@@ -60,6 +60,9 @@ def read(url, token, named=lambda entity_id: False, kept_ids=None):
         registry.append({"unit_of_measurement": shown.get("unit_of_measurement"), **entity, **details,
                          "capabilities": {**kept(shown, CAPABILITIES), **(details.get("capabilities") or {})}})
     areas = [{"id": a["area_id"], "name": a["name"]} for a in found["areas"]]
-    devices, renamed = build(registry, areas, found["devices"], found["helpers"], found["config"]["time_zone"], named,
+    devices, cleaner = build(registry, areas, found["devices"], found["helpers"], found["config"]["time_zone"], named,
                              kept_ids)
-    return devices, clean([{**s, "entity_id": renamed.get(e, e)} for e, s in states.items()])
+    for entity_id in states:
+        cleaner.entity(entity_id)  # the ones without a place in the registry
+    found = clean(states.values())
+    return devices, {**found, "states": {cleaner.entity(e): cleaner.walk(s) for e, s in found["states"].items()}}

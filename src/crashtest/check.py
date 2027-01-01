@@ -63,25 +63,30 @@ def check(snapshot, start, time_zone=None, scenarios=(), jobs=None, tell=lambda 
     findings += [finding("broken", "missing", e, "no such entity, or it is disabled", used[e])
                  for e in snapshot.get("missing", ()) if kinds.get(e, {"kind": "device"})["kind"] == "device"]
 
+    gone = {f["subject"] for f in findings if f["kind"] == "missing"}
+    devices = [e for e in used if kinds.get(e, {}).get("kind") == "device" and e not in gone]
     with ThreadPoolExecutor(jobs) as pool:
-        tell("living a whole day with every device in its place")
+        # A day cannot be split, so it starts first, and everything else goes on beside it.
         quiet = pool.submit(control, snapshot, start, time_zone, 24, timeout)
         plays = [pool.submit(play, as_written, s, timeout) for s in scenarios]
-        events, boot = quiet.result()
-        usual = errors(events)
-        for event in once(errors(events[boot:]).values()):
-            findings.append(finding("risk", "error", event["logger"].split(".")[-1],
-                                    event["text"]))
+        if plays:
+            tell(f"playing {len(plays)} scenarios")
         runs = [p.result() for p in plays]
+        tell(f"losing {len(devices)} devices, one at a time")
+        losses, unknown = sweep(snapshot, start, time_zone, devices=devices, usual=set(), jobs=max(1, jobs - 1),
+                                timeout=timeout)
+        tell("finishing a whole day with every device in its place")
+        events, boot = quiet.result()
+    usual = {e["text"] for e in errors(events).values()}
+    for event in once(errors(events[boot:]).values()):
+        findings.append(finding("risk", "error", event["logger"].split(".")[-1], event["text"]))
+    for loss in losses:  # what fails anyway is nobody's fault
+        loss["errors"] = [t for t in loss["errors"] if t not in usual]
     for run in runs:
         if not run["ok"]:
             wrong = [f"{c['text']}, got {c['got']}" for s in run["steps"] for c in s["checks"] if not c["ok"]]
             findings.append(finding("broken", "scenario", run["scenario"],
                                     run["error"] or "; ".join(wrong) or "nothing is checked"))
-    gone = {f["subject"] for f in findings if f["kind"] == "missing"}
-    devices = [e for e in used if kinds.get(e, {}).get("kind") == "device" and e not in gone]
-    tell(f"losing {len(devices)} devices, one at a time")
-    losses, unknown = sweep(snapshot, start, time_zone, devices=devices, usual=set(usual), jobs=jobs, timeout=timeout)
     if deep:
         for number, scenario in enumerate(scenarios, 1):
             tell(f"losing each device of scenario {number} of {len(scenarios)}")

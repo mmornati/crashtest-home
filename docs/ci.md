@@ -42,21 +42,41 @@ Entities that do not exist are only found with the list of your devices, just be
 
 ## Your devices
 
-`.storage` knows your devices but must not be in Git: it holds tokens. Where Home
-Assistant runs, make a clean list, read it, and commit it as `crashtest/devices.json`:
+Make a long-lived token of an administrator in Home Assistant (your profile, Security),
+put it in `HA_TOKEN`, and from your config directory:
 
 ```sh
-crashtest devices /config -o devices.json
+crashtest import http://homeassistant.local:8123
 ```
 
-It has names, rooms, units and options. No unique id, token or coordinate. Addresses
-found in names become `address_1`, except in entity ids that your config already names:
-the command lists those.
-Do it again when you add devices.
+It only asks questions, and writes two files in `crashtest/`:
 
-`crashtest states http://homeassistant.local:8123 -o states.json` (token in
-`HA_TOKEN`) gives a realistic start. That file tells who is at home: commit it only
-in a private repository, or keep it for yourself.
+- `devices.json`: names, rooms, units and options. No unique id, token or coordinate.
+  Addresses found in names become `address_1`, except in entity ids that your config
+  already names: the command lists those. Read it, then commit it. Do it again when you
+  add devices.
+- `states.json`: what each device said at that moment, so that a home starts from
+  something real. It tells who is at home: commit it only in a private repository, or
+  keep it for yourself.
+
+Both are used as soon as they are there. Delete the token when you are done.
+
+Without a token, `crashtest devices /config -o devices.json` makes the first file from
+`.storage`, where Home Assistant runs.
+
+## First scenarios
+
+```sh
+crashtest suggest /config -o suggested/
+```
+
+For each automation that none of your scenarios makes run, it does what the trigger waits
+for, at noon and late in the evening, and writes down what the home does. These are drafts: they
+say what happens today, which may be wrong. Read them, correct what you expect, and move
+the good ones to `crashtest/scenarios`.
+
+It lists the automations it could not make run: templates, and sensors that your config
+computes, need a person.
 
 ## What a pull request changes
 

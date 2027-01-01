@@ -33,6 +33,8 @@ SERVER = textwrap.dedent('''
             assert await async_setup_component(hass, domain, {domain: config}), domain
         await compat.add_entities(hass, "sensor", [Power()])
         hass.states.async_set("person.me", "home", {"latitude": 1.5, "user_id": "private-user"})
+        hass.states.async_set("group.ping_10_0_0_32", "seen 192.168.1.20", {"entity_id": ["sensor.plug_a8_03_2a_b1_23_45"],
+                                                                     "ip_address": "10.0.0.9", "via": "10.0.0.8"})
         room = area_registry.async_get(hass).async_create("Cellar")
         entity_registry.async_get(hass).async_update_entity("sensor.plug_a8_03_2a_b1_23_45", area_id=room.id)
         await hass.async_start()
@@ -70,7 +72,8 @@ def test_devices_and_states_of_a_running_home(real, home, tmp_path, monkeypatch,
     assert devices["helpers"] == {"input_boolean": {"guests": {"name": "Guests"}}}
     assert states["states"]["sensor.plug_address_1"] == {"state": "42"}
     assert states["states"]["person.me"] == {"state": "home"}
-    for private in ("a8:03", "a8_03", "secret-unique-id", "private-user", "1.5"):
+    assert states["states"]["group.ping_address_2"]["attributes"]["entity_id"] == ["sensor.plug_address_1"]
+    for private in ("10.0.0", "10_0_0", "192.168", "a8:03", "a8_03", "secret-unique-id", "private-user", "1.5"):
         assert private not in json.dumps([devices, states]).lower()
     # Dropped next to the config, both are used.
     (folder / "crashtest").mkdir()

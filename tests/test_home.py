@@ -173,3 +173,12 @@ def test_reports(home):
 def test_export_is_plain_json(home):
     folder = home("automation: [{id: a, alias: A, triggers: [{trigger: time, at: 08:00:00}], actions: []}]").folder
     json.dumps(export(folder), default=str)
+
+
+def test_a_cover_on_its_way(home):
+    run = home(
+        {"automation": [{"id": "a", "alias": "A", "triggers": [{"trigger": "state", "entity_id": "cover.c", "to": "closing"}],
+                         "actions": [{"action": "notify.me", "data": {"message": "x"}}]}]})(
+        "[{set: {cover.c: closing}}, {expect_called: notify.me}, {expect: {cover.c: closing}}, {set: {cover.c: closed}}, {expect: {cover.c: closed}}]",
+        given={"cover.c": "open"})
+    assert verdicts(run) == [True] * 3

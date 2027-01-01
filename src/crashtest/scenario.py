@@ -111,6 +111,27 @@ def check(content, path):
     return scenarios
 
 
+class Dumper(yaml.SafeDumper):
+    def increase_indent(self, flow=False, indentless=False):
+        return super().increase_indent(flow, False)
+
+
+def write_new(folder, scenario, note=""):
+    """One new file per scenario; never over an existing one."""
+    stem = re.sub(r"\W+", "-", scenario["scenario"].lower()).strip("-")[:60] or "scenario"
+    folder.mkdir(parents=True, exist_ok=True)
+    text = note + yaml.dump(scenario, Dumper=Dumper, allow_unicode=True, sort_keys=False, width=110)
+    for number in range(1, 1000):
+        path = folder / f"{stem}{'' if number == 1 else f'-{number}'}.yaml"
+        try:
+            with path.open("x", encoding="utf-8") as f:
+                f.write(text)
+        except FileExistsError:
+            continue
+        return path, text
+    raise FileExistsError("too many scenarios with this name")
+
+
 class Player:
     def __init__(self, simulation, given):
         self.sim, self.steps, self.since = simulation, [], simulation.boot
