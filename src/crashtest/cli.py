@@ -173,18 +173,13 @@ def scenarios_in(paths):
     return [s for p in paths for f in (sorted(p.glob("*.y*ml")) if p.is_dir() else [p]) for s in load(f)]
 
 
-NOTE = """# Written by `crashtest suggest`: what this home does today, which may be wrong.
-# Read it, correct what you expect, then keep it with your scenarios.
-"""
-
-
 def usual_scenarios(args):
     usual = args.home / "crashtest" / "scenarios"
     return scenarios_in(args.scenarios or ([usual] if usual.is_dir() else []))
 
 
 def do_suggest(args):
-    from .scenario import play, write_new
+    from .scenario import NOTE, play, write_new
     from .simulation import Simulation
     from .suggest import suggest
     if args.home.is_dir():

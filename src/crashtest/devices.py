@@ -118,16 +118,27 @@ def kept(source, fields):
     return {k: source[k] for k in fields if source.get(k) is not None}
 
 
+def full_name(entity, device):
+    """What Home Assistant shows: "Cellar plug Power", when the entity itself is only called "Power"."""
+    if entity.get("name"):  # chosen by a person
+        return entity["name"]
+    own = entity.get("original_name")
+    if entity.get("has_entity_name") and device and not str(own or "").startswith(device):
+        return f"{device} {own}" if own else device
+    return own
+
+
 def build(registry, areas, registered, helpers, time_zone, named=lambda entity_id: False, kept_ids=None):
     """`kept_ids`: a set that receives the entity ids kept in spite of an address in them."""
     areas = {a["id"]: a["name"] for a in areas}
+    device_name = {d["id"]: d.get("name_by_user") or d.get("name") for d in registered}
     device_area = {d["id"]: d.get("area_id") for d in registered}
     entities = {}
     for e in registry:
         if e.get("disabled_by"):
             continue
         entities[e["entity_id"]] = {k: v for k, v in {
-            "name": e.get("name") or e.get("original_name"), "platform": e.get("platform"),
+            "name": full_name(e, device_name.get(e.get("device_id"))), "platform": e.get("platform"),
             "area": e.get("area_id") or device_area.get(e.get("device_id")),
             "device": e.get("device_id"),
             "device_class": e.get("device_class") or e.get("original_device_class"),
@@ -150,7 +161,7 @@ def build(registry, areas, registered, helpers, time_zone, named=lambda entity_i
     return {"format": 1, "time_zone": time_zone, "areas": cleaner.walk(areas), "helpers": cleaner.walk(found),
             "entities": dict(sorted((renamed[e], cleaner.walk(spec)) for e, spec in entities.items())),
             "ids": {i: renamed[e] for i, e in ids.items()},
-            "devices": cleaner.walk({d["id"]: d.get("name_by_user") or d.get("name") for d in registered})}, cleaner
+            "devices": cleaner.walk(device_name)}, cleaner
 
 
 def read(config_dir, kept_ids=None) -> dict | None:

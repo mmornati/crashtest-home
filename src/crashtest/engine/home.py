@@ -94,6 +94,7 @@ class Home:
         self.clock = Clock(loop, (self.begin - BOOT).astimezone(zone))
         self.recorder = Recorder(self.clock)
         self.hass, self.dummies, self.plain, self.failed, self.patches = None, {}, {}, [], []
+        self.frozen = set()
         self.own = set()  # contexts of the tester's own actions
         self.answers, self.rules, self.loaded = {}, [], set()
         self.temp = tempfile.TemporaryDirectory(prefix="crashtest-")
@@ -190,6 +191,8 @@ class Home:
             value = value.get("state", state)
         if value != STATE_UNAVAILABLE:  # the last real state is kept for later
             self.plain[entity_id] = (str(value), attributes)
+        if entity_id in self.frozen:
+            return
         self.hass.states.async_set(entity_id, str(value), attributes)
 
     def _write(self, entity_id, value):
@@ -299,10 +302,44 @@ class Home:
     async def lose(self, entity_id):
         if entity_id not in self.dummies and entity_id not in self.plain:
             raise ValueError(f"{entity_id} is not a dummy: computed by your config, or unknown")
+        self._thaw(entity_id)
         await self.set(entity_id, STATE_UNAVAILABLE)
+
+    def _thaw(self, entity_id):
+        self.frozen.discard(entity_id)
+        if entity_id in self.dummies:
+            self.dummies[entity_id].frozen = False
+
+    async def freeze(self, entity_id):
+        """It keeps saying the same thing, whatever really happens: a dead battery, a stuck relay."""
+        if entity_id not in self.dummies and entity_id not in self.plain:
+            raise ValueError(f"{entity_id} is not a dummy: computed by your config, or unknown")
+        self.frozen.add(entity_id)
+        if entity_id in self.dummies:
+            self.dummies[entity_id].frozen = True
+
+    async def unfreeze(self, entity_id):
+        """It catches up with what it really is."""
+        if entity_id not in self.frozen:
+            raise ValueError(f"{entity_id} is not frozen")
+        self._thaw(entity_id)
+        if entity_id in self.dummies:
+            self.dummies[entity_id].write()
+        else:
+            self._write_plain(entity_id, {})
+        await self.clock.settle()
+
+    def network(self, name):
+        """The devices of one integration: they are lost together when its stick or its server stops."""
+        found = [e for e in sorted({*self.dummies, *self.plain})
+                 if self.snapshot["dummies"].get(e, {}).get("platform") == name]
+        if not found:
+            raise ValueError(f"no device on {name!r}. Networks come from crashtest/devices.json")
+        return found
 
     async def restore(self, entity_id):
         """Back with the value it had."""
+        self._thaw(entity_id)
         if entity_id in self.dummies:
             self.dummies[entity_id]._attr_available = True
             self.dummies[entity_id].write()
@@ -352,7 +389,7 @@ class Home:
 
     def everything(self):
         """Every entity, for the interface."""
-        found = []
+        found, used = [], self.snapshot.get("used", {})
         for state in self.hass.states.async_all():
             entity_id, domain = state.entity_id, state.entity_id.split(".")[0]
             spec = self.snapshot["dummies"].get(entity_id, {})
@@ -363,7 +400,8 @@ class Home:
                           if isinstance(v, (str, int, float, bool, list)) and k != "friendly_name"}
             found.append({"entity_id": entity_id, "state": state.state, "name": state.name, "kind": kind,
                           "area": self.snapshot.get("areas", {}).get(spec.get("area")),
-                          "platform": spec.get("platform"), "attributes": attributes})
+                          "platform": spec.get("platform"), "attributes": attributes,
+                          "used": used.get(entity_id, []), "frozen": entity_id in self.frozen})
         return sorted(found, key=lambda e: e["entity_id"])
 
     def states(self, domains):

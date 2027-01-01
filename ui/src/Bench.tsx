@@ -27,7 +27,7 @@ export function Bench({ entity, unit, busy, act, onCheck }: {
     <section className="bench" aria-label={entity.name}>
       <header>
         <Marker look={look(state)} size={44} />
-        <div><h2>{entity.name}</h2><code>{id}</code></div>
+        <div><h2>{entity.name}</h2><code>{id}</code>{entity.frozen && <p className="hint">Frozen: it keeps saying {state}, whatever happens.</p>}</div>
         <strong>{lost ? 'lost' : `${state}${look(state) === 'value' ? unit : ''}`}</strong>
       </header>
       {entity.kind === 'computed' ? (
@@ -49,6 +49,10 @@ export function Bench({ entity, unit, busy, act, onCheck }: {
           {entity.kind === 'device' && (lost
             ? <button type="button" className="primary" disabled={busy} onClick={() => act('restore', id)}>Bring it back</button>
             : <button type="button" className="break" disabled={busy} onClick={() => act('lose', id)}>Lose it</button>)}
+          {entity.kind === 'device' && !lost && (
+            <button type="button" className={entity.frozen ? 'primary' : 'break'} disabled={busy} onClick={() => act(entity.frozen ? 'unfreeze' : 'freeze', id)}>
+              {entity.frozen ? 'Unfreeze it' : 'Freeze it'}</button>
+          )}
         </div>
       )}
       <form className="expect" onSubmit={(e) => { e.preventDefault(); onCheck(id, wanted) }}>
@@ -58,6 +62,10 @@ export function Bench({ entity, unit, busy, act, onCheck }: {
         ) : <input value={wanted} onChange={(e) => setWanted(e.target.value)} />}</label>
         <button type="submit" disabled={busy || !wanted}>Check</button>
       </form>
+      {!!entity.used?.length && (
+        <details><summary>Used in {entity.used.length} place{entity.used.length > 1 ? 's' : ''}</summary>
+          <ul>{entity.used.map((u) => <li key={u}>{u}</li>)}</ul></details>
+      )}
     </section>
   )
 }

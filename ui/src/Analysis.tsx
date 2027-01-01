@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { api } from './api'
 import type { Checkup, Finding } from './model'
 import { Losses } from './Runs'
 
@@ -66,5 +67,33 @@ function Group({ title, help, found }: { title: string; help: string; found: Fin
       </ul>
       {!all && found.length > FEW && <button type="button" className="quiet" onClick={() => setAll(true)}>Show all {found.length}</button>}
     </section>
+  )
+}
+
+type Progress = { running: boolean; doing: string | null; error: string | null; result: Checkup | null }
+
+/** Asks the server for the analysis: it takes minutes on a big home, and goes on if this page is left. */
+export function Analyse() {
+  const [now, setNow] = useState<Progress | null>(null)
+  const look = useCallback(() => api<Progress>('/api/check').then(setNow, (e: Error) => setNow({ running: false, doing: null, error: e.message, result: null })), [])
+  useEffect(() => { void look() }, [look])
+  useEffect(() => {
+    if (!now?.running) return
+    const timer = setTimeout(() => void look(), 1000)
+    return () => clearTimeout(timer)
+  }, [now, look])
+  if (!now) return null
+  const begin = () => void api<Progress>('/api/check', {}).then(setNow, (e: Error) => setNow({ ...now, error: e.message }))
+  return (
+    <>
+      <div className="deck">
+        <button type="button" className="primary" disabled={now.running} onClick={begin}>{now.result ? 'Analyse it again' : 'Analyse my home'}</button>
+        {now.running && <span role="status">Now {now.doing}…</span>}
+      </div>
+      {now.error && <p className="notice error">{now.error}</p>}
+      {now.result ? <Analysis check={now.result} /> : !now.running && (
+        <p className="notice hint">Looks for what is broken, then loses each device that your config uses, one at a time. It also plays your scenarios. A few minutes on a big home.</p>
+      )}
+    </>
   )
 }

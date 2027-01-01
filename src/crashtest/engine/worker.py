@@ -22,7 +22,7 @@ async def handle(home, request):
     if do == "set":
         for entity_id, value in request["values"].items():
             await home.set(entity_id, value)
-    elif do in ("lose", "restore"):
+    elif do in ("lose", "restore", "freeze", "unfreeze"):
         for entity_id in request["entities"]:
             await getattr(home, do)(entity_id)
     elif do == "wait":
@@ -35,6 +35,8 @@ async def handle(home, request):
         await home.replay(request["helpers"], request["changes"], request["end"])
     elif do == "everything":
         return home.everything()
+    elif do == "network":
+        return home.network(request["name"])
     elif do == "states":
         return home.states(request["domains"])
     elif do == "unknown_actions":

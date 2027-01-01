@@ -29,6 +29,8 @@ one, else `unknown` (sensors) or `off`.
 |---|---|
 | `set: {entity: value}` | change devices or helpers |
 | `lose: entity`, `restore: entity` | unavailable, then back with its last value. A list works too |
+| `lose: {network: mqtt}` | the same for every device of one integration. Needs `crashtest/devices.json` |
+| `freeze: entity`, `unfreeze: entity` | it keeps saying the same thing, whatever really happens: a dead sensor, a stuck relay. Then it catches up |
 | `wait: 1h30min` | let time pass. Every timer on the way runs |
 | `until: "05:30"` | go to the next 05:30. Keep the quotes |
 | `event: {type: x, data: {}}` | fire an event |
@@ -82,8 +84,11 @@ react:
 
 ## Good to know
 
-- A dead sensor often keeps its last value for hours. For that, use `wait` and do
-  not set it: `lose` is the kind case.
+- A dead sensor often keeps its last value for hours: that is `freeze`. `lose` is the
+  kind case.
+- In the interface, *Open it in Live* plays a scenario and goes on from there. Remove a
+  step, add others, save. A file with several scenarios or with comments is never written
+  over: the changed scenario goes in a new file.
 - Write scenarios that can fail. Break the automation on purpose once, and check
   that the scenario turns red.
 - YAML anchors (`&home`, `*home`, `<<:`) work inside a file.

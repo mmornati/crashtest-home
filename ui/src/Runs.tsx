@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { House } from './House'
-import { api } from './api'
-import { clock, day, statesAt, type Loss, type Run } from './model'
+import { api, type Opened } from './api'
+import { clock, day, statesAt, type Loss, type Run, type Scenario } from './model'
 import { Timeline } from './Timeline'
 
 /** One run, that can be watched again at any moment. */
@@ -64,11 +64,11 @@ export function Report({ runs }: { runs: Run[] }) {
   )
 }
 
-type Listed = { file: string; name: string; error?: string }
+type Listed = { file: string; name: string; error?: string; scenario?: Scenario }
 type Result = Run | 'running' | { failed: string }
 const isRun = (r: Result | undefined): r is Run => typeof r === 'object' && 'events' in r
 
-export function Scenarios() {
+export function Scenarios({ onOpen }: { onOpen: (opened: Opened) => void }) {
   const [list, setList] = useState<Listed[] | null>(null)
   const [results, setResults] = useState<Record<string, Result>>({})
   const [losses, setLosses] = useState<Record<string, Loss[] | 'running' | { failed: string }>>({})
@@ -113,6 +113,7 @@ export function Scenarios() {
           <div className="deck">
             <button type="button" className="primary" disabled={busy} onClick={() => void play(chosen)}>{result ? 'Play it again' : 'Play it'}</button>
             <button type="button" className="break" disabled={loss === 'running'} onClick={() => void chaos(chosen)}>Lose each device in turn</button>
+            <button type="button" onClick={() => onOpen({ file: chosen.file, name: chosen.name, scenario: chosen.scenario! })}>Open it in Live</button>
             <code>{chosen.file}</code>
           </div>
         )}

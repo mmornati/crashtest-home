@@ -11,6 +11,7 @@ export type Kind = 'device' | 'computed' | 'helper' | 'automation' | 'script' | 
 export type Entity = {
   entity_id: string; name: string; kind: Kind; area?: string | null; platform?: string | null
   state?: string; attributes?: Record<string, unknown>
+  device?: string | null; used?: string[]; frozen?: boolean
 }
 export type Check = { text: string; ok: boolean; got: string }
 export type StepRun = { step: string; arg: unknown; began: string; time: string; events: [number, number]; checks: Check[] }
@@ -31,6 +32,34 @@ export type Checkup = {
   coverage: { automations: number; played: number; never: string[] }
 }
 export type Step = Record<string, unknown>
+
+export type Scenario = { scenario: string; start: string; steps: Step[]; time_zone?: string } & Record<string, unknown>
+
+/** A step of a scenario, in words. */
+export function say(step: Step, name: (id: string) => string): string {
+  const [verb, arg] = Object.entries(step)[0]
+  const many = (v: unknown) => {
+    if (v && typeof v === 'object' && !Array.isArray(v)) return `everything on ${String((v as { network?: string }).network)}`
+    const ids = listed(v)
+    return ids.length > 3 ? `${ids.length} devices` : ids.map(name).join(', ')
+  }
+  const pairs = (v: unknown, link: string) => Object.entries(v as object).map(([id, value]) =>
+    `${name(id)} ${link} ${typeof value === 'boolean' ? (value ? 'on' : 'off') : typeof value === 'object' ? JSON.stringify(value) : value}`).join(', ')
+  const call = (v: unknown) => (typeof v === 'string' ? v : Object.entries(v as object).map(([k, x]) => (k === 'action' ? x : k === 'entity_id' ? name(String(x)) : `${k} ${x}`)).join(', '))
+  switch (verb) {
+    case 'set': return pairs(arg, 'becomes')
+    case 'lose': return `Lose ${many(arg)}`
+    case 'restore': return `Bring back ${many(arg)}`
+    case 'freeze': return `Freeze ${many(arg)}`
+    case 'unfreeze': return `Unfreeze ${many(arg)}`
+    case 'wait': return `Wait ${arg}`
+    case 'until': return `Wait until ${arg}`
+    case 'expect': return `Expect ${pairs(arg, 'to be')}`
+    case 'expect_called': return `Expect the action ${call(arg)}`
+    case 'expect_not_called': return `Expect no action ${call(arg)}`
+    default: return `${verb.replaceAll('_', ' ')}: ${typeof arg === 'string' ? arg : JSON.stringify(arg)}`
+  }
+}
 
 export const LOST = 'unavailable'
 const ACTIVE = new Set(['on', 'open', 'unlocked', 'cleaning', 'playing', 'mowing', 'heat', 'cool', 'heat_cool', 'auto', 'dry', 'home'])

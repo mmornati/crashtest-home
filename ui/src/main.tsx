@@ -3,7 +3,8 @@ import '@fontsource/barlow-semi-condensed/latin-600.css'
 import '@fontsource/barlow-semi-condensed/latin-700.css'
 import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Analysis } from './Analysis'
+import { Analysis, Analyse } from './Analysis'
+import type { Opened } from './api'
 import { LiveHome } from './Live'
 import { Marker } from './Marker'
 import type { Checkup, Run } from './model'
@@ -21,7 +22,8 @@ async function read(): Promise<Data> {
 }
 
 function App({ data }: { data: Data }) {
-  const [tab, setTab] = useState<'live' | 'scenarios'>('live')
+  const [tab, setTab] = useState<'live' | 'scenarios' | 'analysis'>('live')
+  const [opened, setOpened] = useState<Opened | null>(null)
   return (
     <>
       <header className="top">
@@ -31,13 +33,15 @@ function App({ data }: { data: Data }) {
           <nav aria-label="Pages">
             <button type="button" aria-current={tab === 'live'} onClick={() => setTab('live')}>Live</button>
             <button type="button" aria-current={tab === 'scenarios'} onClick={() => setTab('scenarios')}>Scenarios</button>
+            <button type="button" aria-current={tab === 'analysis'} onClick={() => setTab('analysis')}>Analysis</button>
           </nav>
         )}
       </header>
       {data?.check ? <Analysis check={data.check} /> : data ? <Report runs={data.runs} /> : (
         <>
-          <div hidden={tab !== 'live'}><LiveHome /></div>
-          {tab === 'scenarios' && <Scenarios />}
+          <div hidden={tab !== 'live'}><LiveHome opened={opened} /></div>
+          {tab === 'scenarios' && <Scenarios onOpen={(o) => { setOpened({ ...o }); setTab('live') }} />}
+          {tab === 'analysis' && <Analyse />}
         </>
       )}
     </>
