@@ -24,7 +24,8 @@ docker run --rm -p 127.0.0.1:8321:8321 -v "$PWD/examples/demo-home:/config:ro" \
   ghcr.io/mmornati/crashtest-home:2026.12.4 ui /config --host 0.0.0.0
 ```
 
-Then open http://127.0.0.1:8321. The image tag is the Home Assistant version: take
+Then open http://127.0.0.1:8321. It runs on PCs, on a Raspberry Pi (64-bit) and on
+Apple computers. The image tag is the Home Assistant version: take
 yours. For your own home, replace the path by your config directory. It is only
 ever read, and `secrets.yaml` is never opened.
 

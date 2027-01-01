@@ -1,6 +1,7 @@
 *
 !src
 !ui
+!examples
 ui/node_modules
 src/crashtest/ui
 **/__pycache__

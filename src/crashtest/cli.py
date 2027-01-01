@@ -82,12 +82,16 @@ def do_devices(args):
     from .devices import read
     from .export import dump
     outside(args.output, args.config_dir)
-    devices = read(args.config_dir)
+    kept = set()
+    devices = read(args.config_dir, kept)
     if devices is None:
         sys.exit(f"no .storage in {args.config_dir}: run this where Home Assistant runs")
     dump(devices, args.output)
     print(f"{args.output}: {len(devices['entities'])} entities, "
           f"{sum(map(len, devices['helpers'].values()))} helpers made in the UI. Have a look before you commit it.")
+    if kept:
+        print(f"  {len(kept)} ids hold an address, and stay because your config names them: "
+              + ", ".join(sorted(kept)[:5]) + ("..." if len(kept) > 5 else ""))
     return 0
 
 

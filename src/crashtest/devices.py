@@ -2,8 +2,10 @@
 
 .storage is not in Git (it holds tokens and keys). This keeps an allow-list of
 fields: no unique ids, addresses, config entries, coordinates or credentials.
+Integrations also put addresses in names and entity ids: `Cleaner` takes them out.
 """
 import json
+import re
 from pathlib import Path
 
 HELPERS = ("counter", "input_boolean", "input_button", "input_datetime", "input_number",
@@ -15,6 +17,93 @@ HELPER_FIELDS = ("name", "icon", "min", "max", "step", "initial", "mode", "unit_
                  "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 
 
+HEX = "[0-9a-fA-F]"
+EDGE, END = r"(?<![0-9a-zA-Z])", r"(?![0-9a-zA-Z])"
+BYTE = r"(?:25[0-5]|2[0-4]\d|1?\d?\d)"
+ADDRESS = re.compile("|".join((
+    r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+",  # email
+    # The same in an entity id, where me@example.com is me_example_com. Only the usual providers can be told.
+    r"[a-z0-9]\w*_(?:gmail|googlemail|hotmail|outlook|live|yahoo|icloud|aol|gmx|proton|protonmail|free|orange"
+    r"|laposte|sfr|libero|web)_(?:com|fr|de|it|net|org|me|ch|be|co_uk)(?![a-z0-9])",
+    rf"{EDGE}0x{HEX}{{16}}{END}",  # Zigbee
+    rf"{EDGE}{HEX}{{2}}(?:([:_ -]){HEX}{{2}})(?:\1{HEX}{{2}}){{4}}(?:(?:\1{HEX}{{2}}){{2}})?{END}",  # MAC, 6 or 8 bytes
+    rf"{EDGE}(?=[0-9]*[a-fA-F])(?=[a-fA-F]*[0-9])(?:{HEX}{{16}}|{HEX}{{12}}){END}",  # the same, in one piece
+    rf"(?<![0-9a-zA-Z.]){BYTE}(?:\.{BYTE}){{3}}(?![0-9a-zA-Z]|\.\d)",  # IPv4
+    rf"{EDGE}(?:10[_-]{BYTE}|192[_-]168|172[_-](?:1[6-9]|2\d|3[01]))(?:[_-]{BYTE}){{2}}{END}",  # IPv4 in an entity id
+    rf"(?<![\w:])(?:{HEX}{{1,4}}:){{1,7}}(?::{HEX}{{1,4}})+(?![\w:])|(?<![\w:])(?:{HEX}{{1,4}}:){{7}}{HEX}{{1,4}}(?![\w:])",
+)))
+WORD = re.compile(r"[0-9a-zA-Z]+")
+
+
+class Cleaner:
+    """Each address becomes `address_1`, `address_2`... the same one wherever it is seen.
+
+    An entity id that the config itself names is kept: the config sits next to
+    this file, and the two would no longer match.
+    """
+
+    def __init__(self, registered, named=lambda entity_id: False):
+        self.named, self.numbers, self.kept = named, {}, set()
+        # Names often end with half of an address ("shelly-12ab34"): only the registry tells them from a word.
+        self.known, serials = {}, set()
+        for device in registered:
+            for _, value, *_ in [*device.get("connections", []), *device.get("identifiers", [])]:
+                for found in ADDRESS.finditer(str(value)):
+                    digits = self.digits(found[0])
+                    self.known |= {digits: digits, digits[-6:]: digits}
+            parts = re.findall(r"[0-9a-z]+", str(device.get("serial_number") or "").lower())
+            if len("".join(parts)) >= 6:  # "AB-12 34" is ab_12_34 in an entity id
+                serials.add(r"[\W_]*".join(parts))
+        self.serials = re.compile(rf"{EDGE}(?:{'|'.join(sorted(serials, key=len, reverse=True))}){END}",
+                                  re.IGNORECASE) if serials else None
+
+    @staticmethod
+    def digits(text):
+        found = re.sub(r"[:_ -]", "", text.lower())
+        return found.removeprefix("0x")
+
+    def number(self, digits):
+        digits = self.known.get(digits, digits)
+        return self.numbers.setdefault(digits, len(self.numbers) + 1)
+
+    def text(self, text):
+        glue = " " if " " in text else "_"
+        if self.serials:
+            text = self.serials.sub(lambda m: f"address{glue}{self.number(re.sub(r'[\W_]', '', m[0].lower()))}", text)
+        text = ADDRESS.sub(lambda m: f"address{glue}{self.number(self.digits(m[0]))}", text)
+        return WORD.sub(lambda m: f"address{glue}{self.number(m[0].lower())}" if m[0].lower() in self.known else m[0],
+                        text)
+
+    def entity(self, entity_id):
+        if (clean := self.text(entity_id)) != entity_id and self.named(entity_id):
+            self.kept.add(entity_id)
+            return entity_id
+        return clean
+
+    def walk(self, node):
+        if isinstance(node, dict):
+            return {self.text(k): self.walk(v) for k, v in node.items()}
+        if isinstance(node, list):
+            return [self.walk(v) for v in node]
+        return self.text(node) if isinstance(node, str) else node
+
+
+def named_in(root):
+    """Is this entity id somewhere in the config? Read once, and only if there is an address to look for."""
+    ids = None
+
+    def named(entity_id):
+        nonlocal ids
+        if ids is None:
+            ids = set()
+            for path in root.rglob("*"):
+                if (path.suffix in (".yaml", ".yml", ".jinja") and path.name != "secrets.yaml"
+                        and not any(part.startswith(".") for part in path.relative_to(root).parts)):
+                    ids.update(re.findall(r"\w+\.\w+", path.read_text(encoding="utf-8", errors="replace")))
+        return entity_id in ids
+    return named
+
+
 def storage(root: Path, name: str):
     path = root / ".storage" / name
     return json.loads(path.read_text(encoding="utf-8"))["data"] if path.is_file() else {}
@@ -24,7 +113,8 @@ def kept(source, fields):
     return {k: source[k] for k in fields if source.get(k) is not None}
 
 
-def read(config_dir) -> dict | None:
+def read(config_dir, kept_ids=None) -> dict | None:
+    """`kept_ids`: a set that receives the entity ids kept in spite of an address in them."""
     root = Path(config_dir)
     registry = storage(root, "core.entity_registry")
     if not registry:
@@ -51,7 +141,12 @@ def read(config_dir) -> dict | None:
             helpers[domain] = {i["id"]: kept(i, fields) for i in sorted(items, key=lambda i: i["id"])}
     # Random ids made up by HA: device triggers point at them.
     ids = {e["id"]: e["entity_id"] for e in registry["entities"] if e.get("id") and e["entity_id"] in entities}
+    cleaner = Cleaner(registered, named_in(root))
+    renamed = {e: cleaner.entity(e) for e in sorted(entities)}
+    if kept_ids is not None:
+        kept_ids |= cleaner.kept
     return {"format": 1, "time_zone": storage(root, "core.config").get("time_zone"),
-            "areas": areas, "helpers": helpers, "entities": dict(sorted(entities.items())),
-            "ids": ids,
-            "devices": {d["id"]: d.get("name_by_user") or d.get("name") for d in registered}}
+            "areas": cleaner.walk(areas), "helpers": cleaner.walk(helpers),
+            "entities": dict(sorted((renamed[e], cleaner.walk(spec)) for e, spec in entities.items())),
+            "ids": {i: renamed[e] for i, e in ids.items()},
+            "devices": cleaner.walk({d["id"]: d.get("name_by_user") or d.get("name") for d in registered})}

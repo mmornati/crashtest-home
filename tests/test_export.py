@@ -71,3 +71,40 @@ def test_never_writes_in_the_config_directory(home):
     for command in ("export", "devices"):
         with pytest.raises(SystemExit, match="refusing"):
             main([command, str(folder), "-o", str(folder / "x.json")])
+
+
+def test_addresses_in_names_are_taken_out(home):
+    """Integrations put them in names and entity ids, where a list of allowed fields does not see them."""
+    ids = ["sensor.0x00158d0001a2b3c4_power", "switch.plug_a8_03_2a_b1_23_45", "sensor.shelly_b12345_power",
+           "binary_sensor.ping_10_0_0_32", "sensor.0x00158d0001ffffff_used", "sensor.room_2026_12_24_10"]
+    names = {ids[0]: "0x00158d0001a2b3c4 Power", ids[1]: "Plug A8:03:2A:B1:23:45", ids[3]: "Ping 192.168.1.20",
+             ids[2]: "me@example.org", ids[5]: "From 12:30:00 to 2026-12-24"}
+    registry = {"data": {"entities": [{"entity_id": e, "id": f"{n:032x}", "original_name": names.get(e), "device_id": "d1"}
+                                      for n, e in enumerate(ids)]}}
+    device = {"id": "d1", "name": "shelly-B12345", "serial_number": "SN998877",
+              "connections": [["mac", "a8:03:2a:b1:23:45"]], "identifiers": [["mqtt", "zigbee2mqtt_0x00158d0001a2b3c4"]]}
+    other = {"id": "d2", "name": "Box SN998877 fe80::1ff:fe23:4567:890a", "connections": [], "identifiers": []}
+    folder = home("automation: !include a.yaml\n", {
+        **STORAGE, ".storage/core.entity_registry": json.dumps(registry),
+        ".storage/core.device_registry": json.dumps({"data": {"devices": [device, other]}}),
+        "a.yaml": "[{id: a, triggers: [{trigger: state, entity_id: sensor.0x00158d0001ffffff_used}], actions: []}]"}).folder
+    kept = set()
+    found = devices.read(folder, kept)
+    assert kept == {ids[4]}  # the config names it: renaming would lose it
+    assert len(found["entities"]) == len(ids) and {ids[4], ids[5]} <= set(found["entities"])
+    text = json.dumps(found).lower()
+    for private in ("a2b3c4", "a8:03", "a8_03", "b12345", "10_0_0_32", "192.168", "example.org", "998877", "fe80", "890a"):
+        assert private not in text
+    assert found["entities"][ids[5]]["name"] == names[ids[5]]
+    plug, shelly = (next(e for e in found["entities"] if w in e) for w in ("plug", "shelly"))
+    assert plug.split("address_")[1] == shelly.split("address_")[1].split("_")[0]  # one device, one number
+    assert set(found["ids"].values()) == set(found["entities"])
+
+
+def test_addresses_are_found_however_they_are_written():
+    clean = devices.Cleaner([{"serial_number": "AB-1234/x9"}]).text
+    for text in ("ping_192.168.1.20", "192.168.1.20_ch1", "Meter AB-1234/X9", "sensor.meter_ab_1234_x9_power", "ab1234x9"):
+        assert "address" in clean(text) and not any(p in clean(text).lower() for p in ("192", "1234"))
+    assert clean("button.jo_doe_gmail_com_snapshot") == "button.address_3_snapshot"
+    for text in ("switch.free_wifi", "Version 2026.12.4", "1.2.3", "sensor.room_2026_12_24_10", "From 12:30:00", "decade facade"):
+        assert clean(text) == text
