@@ -1,9 +1,11 @@
 """Everything that leans on Home Assistant internals. If a release breaks us, fix it here."""
+from random import Random
 from unittest.mock import patch
 
 from homeassistant import auth, bootstrap, config_entries, loader
 from homeassistant.core import HomeAssistant
 from homeassistant.core_config import async_process_ha_core_config
+from homeassistant.helpers import event, update_coordinator
 from homeassistant.helpers.entity_component import DATA_INSTANCES
 
 
@@ -24,6 +26,12 @@ async def create(folder: str, time_zone: str) -> HomeAssistant:
 
 async def add_entities(hass, domain, entities):
     await hass.data[DATA_INSTANCES][domain].async_add_entities(entities)
+
+
+def steady_jitter():
+    """HA spreads its timers over a random fraction of a second. Draw it apart: any
+    library using `random` in between would otherwise move every automation."""
+    event.randint = update_coordinator.randint = Random(0).randint
 
 
 def no_server():

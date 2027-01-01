@@ -4,6 +4,7 @@ import json
 import pytest
 from conftest import verdicts
 
+from crashtest.engine.clock import VirtualLoop
 from crashtest.report.terminal import render
 
 pytest.importorskip("homeassistant")
@@ -143,3 +144,18 @@ sensor:
     first, second = play(steps), play(steps)
     assert json.dumps(first, sort_keys=True) == json.dumps(second, sort_keys=True)
     assert "PASS" in render(first, 0)
+
+
+def test_timers_of_the_same_instant_keep_their_order():
+    """Whatever else is waiting: plain asyncio shuffles them, differently on each machine."""
+    for others in range(0, 40, 3):
+        loop, ran = VirtualLoop(), []
+        for n in range(others):
+            loop.call_later(1 + n * 37 % 11, lambda: None)
+        for n in range(20):
+            loop.call_later(5, ran.append, n)
+        loop.virtual += 100
+        loop.call_soon(loop.stop)
+        loop.run_forever()
+        loop.close()
+        assert ran == list(range(20))

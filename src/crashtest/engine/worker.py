@@ -11,6 +11,7 @@ import sys
 from datetime import datetime
 
 from .clock import VirtualLoop
+from .compat import steady_jitter
 from .home import Home
 
 
@@ -54,8 +55,8 @@ def main():
     # Anything HA prints goes to stderr: stdout only carries answers.
     out = os.fdopen(os.dup(1), "w", encoding="utf-8")
     os.dup2(2, 1)
-    # HA spreads its timers over a random fraction of a second.
-    random.seed(0)
+    random.seed(0)  # for the templates that use `random`
+    steady_jitter()
     loop = VirtualLoop()
     asyncio.set_event_loop(loop)
     first = json.loads(sys.stdin.readline())

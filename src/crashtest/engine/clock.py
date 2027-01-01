@@ -7,8 +7,22 @@ import asyncio
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor, wait
 from datetime import UTC, datetime, timedelta
+from heapq import heappush
+from itertools import count
 
 import time_machine
+
+
+class Timer(asyncio.TimerHandle):
+    """Timers due at the same instant run in the order they were set.
+
+    asyncio leaves that order open: it depends on every other timer waiting, so on
+    the machine and the libraries. Real time hides it, a virtual clock does not.
+    """
+    __slots__ = ("number",)
+
+    def __lt__(self, other):
+        return (self._when, self.number) < (other._when, other.number)
 
 
 class VirtualLoop(asyncio.SelectorEventLoop):
@@ -22,11 +36,19 @@ class VirtualLoop(asyncio.SelectorEventLoop):
     def __init__(self):
         self.virtual = 1000.0
         self.jobs = deque()
+        self.timers = count()
         super().__init__()
         self.set_default_executor(ThreadPoolExecutor())
 
     def time(self):
         return self.virtual
+
+    def call_at(self, when, callback, *args, context=None):
+        timer = Timer(when, callback, args, self, context)
+        timer.number = next(self.timers)
+        heappush(self._scheduled, timer)
+        timer._scheduled = True
+        return timer
 
     def run_in_executor(self, executor, func, *args):
         future = self.create_future()

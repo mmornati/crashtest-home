@@ -10,7 +10,7 @@ The engine starts Home Assistant's own core in a process of its own, with:
   groups, timers, utility meters, `min_max`, `trend`, `statistics` and the like.
 
 Services of integrations that are not loaded are recorded and never sent. Nothing
-listens on a port. The same input gives the same events, to the millisecond.
+listens on a port. The same input gives the same events, to the millisecond and in the same order.
 
 Home Assistant links every action to what started it. That is how the interface
 answers "why".
