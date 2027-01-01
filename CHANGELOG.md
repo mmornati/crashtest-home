@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.1
 
 - A scenario no longer stops with "the home never settles" when a wait ends at the very
   instant a `statistics` sensor forgets a sample.
