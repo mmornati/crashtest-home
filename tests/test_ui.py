@@ -69,6 +69,8 @@ def test_break_record_and_play_again(page, address, tmp_path):
     button("Lose it").click()
     page.get_by_text("turn off: Dehumidifier").click()
     assert "Grid power (Outside) is lost" in page.locator(".why").inner_text()
+    frame, why = (page.locator(x).first.bounding_box() for x in (".timeline", ".why ol"))
+    assert why["y"] + why["height"] <= frame["y"] + frame["height"] + 1  # seen without scrolling
     button("Bring it back").click()
     button("+1 h").click()
     page.get_by_role("button", name="Dehumidifier").first.click()

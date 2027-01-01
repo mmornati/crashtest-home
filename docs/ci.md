@@ -2,7 +2,7 @@
 
 ```yaml
 - uses: actions/checkout@v7
-- uses: mmornati/crashtest-home@main
+- uses: mmornati/crashtest-home@v1
   id: crashtest
 - uses: actions/upload-artifact@v7
   if: always()
@@ -11,7 +11,7 @@
     path: ${{ steps.crashtest.outputs.report }}
 ```
 
-It reads `.HA_VERSION`, plays `crashtest/scenarios/` and writes a summary on the run
+It reads `.HA_VERSION` (or give `ha-version`), plays `crashtest/scenarios/` and writes a summary on the run
 page. `report.html` in the artifact opens without a server: every scenario can be
 watched again. The container has no network and the config is mounted read-only.
 
@@ -26,7 +26,7 @@ docker run --rm --network none -v "$PWD:/config:ro" -v "$PWD/out:/out" \
 ## Without a scenario
 
 ```sh
-crashtest check /config --report out/
+crashtest check config --report out/
 ```
 
 It needs nothing but your config. It looks for automations that Home Assistant refuses,
@@ -43,10 +43,10 @@ Entities that do not exist are only found with the list of your devices, just be
 ## Your devices
 
 Make a long-lived token of an administrator in Home Assistant (your profile, Security),
-put it in `HA_TOKEN`, and from your config directory:
+put it in `HA_TOKEN`, and from your config directory (from elsewhere, `--config` and `-o`):
 
 ```sh
-crashtest import http://homeassistant.local:8123
+crashtest import http://192.168.1.10:8123
 ```
 
 It only asks questions, and writes two files in `crashtest/`:
@@ -67,7 +67,7 @@ Without a token, `crashtest devices /config -o devices.json` makes the first fil
 ## First scenarios
 
 ```sh
-crashtest suggest /config -o suggested/
+crashtest suggest config -o suggested/
 ```
 
 For each automation that none of your scenarios makes run, it does what the trigger waits

@@ -14,7 +14,8 @@ cross a threshold, jump four hours: see what your home does, and why.
 - **Lose or freeze** a device, or a whole network, and find what breaks, or never recovers.
 - **Compare two versions** of your config: only the actions that change.
 
-Not affiliated with Home Assistant. Young project: expect rough edges.
+Not affiliated with Home Assistant. Commands and scenarios that work with 1.0 keep
+working until 2.0.
 
 ## Try it
 
@@ -40,15 +41,14 @@ uv venv --python 3.14 && uv pip install -e ".[run]" "homeassistant==2026.12.4"
 
 ## Your own home
 
-```sh
-cd my-config
-HA_TOKEN=... crashtest import http://homeassistant.local:8123   # your devices, once
-crashtest check .                                                # what is wrong
-crashtest suggest . -o ../suggested                              # first scenarios
-```
+**[Getting started](docs/start.md)**: from nothing to a first scenario, in about 20
+minutes. In short, with a copy of your config in `config/`:
 
-With Docker, put `docker run --rm -e HA_TOKEN -v "$PWD:/work"` and the image in place of
-`crashtest`. [More on each step](docs/ci.md).
+```sh
+crashtest import http://192.168.1.10:8123 --config config -o config/crashtest   # your devices, once
+crashtest check config                                                          # what is wrong
+crashtest suggest config                                                        # first scenarios
+```
 
 ## A scenario
 
@@ -93,6 +93,7 @@ fake](docs/how-it-works.md).
 
 ## More
 
+- [Getting started](docs/start.md)
 - [Scenarios](docs/scenarios.md)
 - [In CI, with a config in Git](docs/ci.md)
 - [How it works, and its limits](docs/how-it-works.md)
