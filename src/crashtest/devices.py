@@ -99,7 +99,7 @@ def off_limits(root, path):
     if not real.is_relative_to(root):
         return "outside the config directory"
     # As written and as found, whatever the case: on a Mac or Windows, `.STORAGE` is the same directory.
-    parts = {p.lower() for p in (*path.parts[len(root.parts):], *real.relative_to(root).parts)}
+    parts = {p.casefold() for p in (*path.parts[len(root.parts):], *real.relative_to(root).parts)}
     if parts & {"secrets.yaml", ".storage"}:
         return "that holds secrets"
     return None

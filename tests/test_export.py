@@ -127,6 +127,7 @@ timer: !include .storage/auth
 counter: !include .STORAGE/auth
 schedule: !include Secrets.YAML
 input_button: !include linked/.storage/auth
+input_number: !include ſecrets.yaml
 input_text: {a: {name: fine}}
 """, {name: "x: {name: hunter2}" for name in ("secrets.yaml", "more/secrets.yaml", ".storage/auth", "plain/auth")}).folder
     (folder / "linked").mkdir()
@@ -139,5 +140,5 @@ input_text: {a: {name: fine}}
     (folder / "custom_templates/good.jinja").write_text("{{ 1 }}")
     (folder / "blueprints/automation/secrets.yaml").write_text("x: hunter2")
     snapshot = export(folder)
-    assert "hunter2" not in json.dumps(snapshot) and len(snapshot["warnings"]) == 10
+    assert "hunter2" not in json.dumps(snapshot) and len(snapshot["warnings"]) == 11
     assert set(snapshot["files"]) == {"custom_templates/good.jinja"} and snapshot["logic"]["input_text"]
