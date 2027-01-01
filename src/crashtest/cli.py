@@ -18,6 +18,10 @@ def main(argv=None):
     d = sub.add_parser("devices", help="list the devices in .storage, cleaned up, to commit with your config")
     d.add_argument("config_dir", type=Path)
     d.add_argument("-o", "--output", type=Path, default=Path("devices.json"))
+    i = sub.add_parser("import", help="read the devices and their states from a running Home Assistant")
+    i.add_argument("url", help="such as http://homeassistant.local:8123. An administrator's token comes from HA_TOKEN")
+    i.add_argument("-o", "--output", type=Path, default=Path("crashtest"), help="a directory (default: crashtest)")
+    i.add_argument("--config", type=Path, default=Path("."), help="your config directory, only read (default: here)")
     t = sub.add_parser("states", help="read the current states of a running Home Assistant, to start from them")
     t.add_argument("url", help="such as http://homeassistant.local:8123. The token comes from HA_TOKEN")
     t.add_argument("-o", "--output", type=Path, default=Path("states.json"))
@@ -30,6 +34,14 @@ def main(argv=None):
     k.add_argument("--report", type=Path, metavar="DIR", help="write report.html, summary.md and check.json there")
     k.add_argument("--deep", action="store_true", help="also lose each device in the middle of each scenario (slow)")
     k.add_argument("--strict", action="store_true", help="exit with 1 if something is broken")
+    g = sub.add_parser("suggest", help="write first scenarios for the automations that no scenario makes run")
+    g.add_argument("home", type=Path, help="a HA config directory, or an exported .json")
+    g.add_argument("scenarios", type=Path, nargs="*", help="yours (default: crashtest/scenarios in the config)")
+    g.add_argument("-o", "--output", type=Path, default=Path("suggested"), help="a directory (default: suggested)")
+    g.add_argument("--only", action="append", help="only automations whose name contains this")
+    g.add_argument("--day", default=None, help='such as "2026-12-15" (default: today)')
+    g.add_argument("--time-zone", default=None)
+    g.add_argument("-j", "--jobs", type=int, default=0)
     r = sub.add_parser("run", help="play scenarios")
     r.add_argument("home", type=Path, help="a HA config directory, or an exported .json")
     r.add_argument("scenarios", type=Path, nargs="+")
@@ -98,10 +110,36 @@ def do_devices(args):
     dump(devices, args.output)
     print(f"{args.output}: {len(devices['entities'])} entities, "
           f"{sum(map(len, devices['helpers'].values()))} helpers made in the UI. Have a look before you commit it.")
+    say_kept(kept)
+    return 0
+
+
+def do_import(args):
+    from .devices import named_in
+    from .export import dump
+    from .live_home import LiveHomeError, read
+    if not (token := os.environ.get("HA_TOKEN")):
+        sys.exit("put a long-lived access token in HA_TOKEN (Home Assistant: your profile, Security)")
+    kept = set()
+    try:
+        devices, states = read(args.url, token, named_in(args.config.resolve()), kept)
+    except LiveHomeError as err:
+        sys.exit(str(err))
+    args.output.mkdir(parents=True, exist_ok=True)
+    dump(devices, args.output / "devices.json")
+    dump(states, args.output / "states.json")
+    print(f"{args.output / 'devices.json'}: {len(devices['entities'])} entities, without addresses or keys. "
+          "Read it, then commit it with your config.")
+    print(f"{args.output / 'states.json'}: {len(states['states'])} states. It tells who is at home: "
+          "keep it out of public repositories.")
+    say_kept(kept)
+    return 0
+
+
+def say_kept(kept):
     if kept:
         print(f"  {len(kept)} ids hold an address, and stay because your config names them: "
               + ", ".join(sorted(kept)[:5]) + ("..." if len(kept) > 5 else ""))
-    return 0
 
 
 def do_states(args):
@@ -135,15 +173,52 @@ def scenarios_in(paths):
     return [s for p in paths for f in (sorted(p.glob("*.y*ml")) if p.is_dir() else [p]) for s in load(f)]
 
 
+NOTE = """# Written by `crashtest suggest`: what this home does today, which may be wrong.
+# Read it, correct what you expect, then keep it with your scenarios.
+"""
+
+
+def usual_scenarios(args):
+    usual = args.home / "crashtest" / "scenarios"
+    return scenarios_in(args.scenarios or ([usual] if usual.is_dir() else []))
+
+
+def do_suggest(args):
+    from .scenario import play, write_new
+    from .simulation import Simulation
+    from .suggest import suggest
+    if args.home.is_dir():
+        outside(args.output, args.home)
+    home, scenarios = open_home(args.home), usual_scenarios(args)
+    jobs = args.jobs or max(1, (os.cpu_count() or 2) - 2)
+    day = args.day or f"{datetime.now():%Y-%m-%d}"
+    with Simulation(home, f"{day} 12:00:00", time_zone=args.time_zone) as sim:
+        everything = sim.ask(do="everything")
+    found = [e for e in everything if e["kind"] == "automation"]
+    with ThreadPoolExecutor(jobs) as pool:
+        ran = {e["entity_id"] for run in pool.map(lambda s: play(home, s), scenarios)
+               for e in run["events"][run["boot"]:] if e["kind"] == "automation"}
+    wanted = {e["entity_id"]: str(e["attributes"].get("id")) for e in found if e["entity_id"] not in ran
+              and (not args.only or any(w.lower() in e["name"].lower() for w in args.only))}
+    print(f"{len(wanted)} automations to try: {len(ran)} of {len(found)} already run in your scenarios", flush=True)
+    can_set = {e["entity_id"] for e in everything if e["kind"] in ("device", "helper")}
+    done, skipped = suggest(home, wanted, can_set, day, args.time_zone, jobs, lambda text: print(text, flush=True))
+    for name, why in sorted(skipped.items()):
+        print(f"  - {name}: {why}")
+    for scenario in done:
+        write_new(args.output, scenario, NOTE)
+    print(f"\n{len(done)} scenarios written in {args.output}/, {len(skipped)} automations left to you")
+    return 0
+
+
 def do_check(args):
     from importlib.metadata import version
 
     from .check import check
     from .report import analysis, html
-    usual = args.home / "crashtest" / "scenarios"
     began, running = time.monotonic(), version("homeassistant")
-    scenarios = scenarios_in(args.scenarios or ([usual] if usual.is_dir() else []))
-    result = check(open_home(args.home), args.start, args.time_zone, scenarios, args.jobs or None, deep=args.deep,
+    result = check(open_home(args.home), args.start, args.time_zone, usual_scenarios(args), args.jobs or None,
+                   deep=args.deep,
                    tell=lambda text: print(f"{time.monotonic() - began:4.0f} s  {text}", file=sys.stderr, flush=True))
     print(analysis.terminal(result, running))
     if args.report:

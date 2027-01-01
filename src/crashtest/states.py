@@ -6,7 +6,8 @@ import json
 import urllib.request
 
 PRIVATE = ("latitude", "longitude", "gps_accuracy", "entity_picture", "access_token", "user_id", "ip", "mac",
-           "ssid", "bssid", "video_url", "stream_source", "address", "location")
+           "ssid", "bssid", "ip_address", "mac_address", "host_name", "hostname", "email",
+           "serial_number", "video_url", "stream_source", "address", "location")
 # HA works these out by itself, or they only matter to the interface.
 USELESS = ("friendly_name", "icon", "supported_features", "attribution", "editable", "restored", "assumed_state",
            "device_class", "state_class", "unit_of_measurement", "options", "hvac_modes", "preset_modes", "min_temp",

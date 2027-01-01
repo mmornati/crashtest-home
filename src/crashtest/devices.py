@@ -43,7 +43,7 @@ class Cleaner:
     """
 
     def __init__(self, registered, named=lambda entity_id: False):
-        self.named, self.numbers, self.kept = named, {}, set()
+        self.named, self.numbers, self.kept, self.ids = named, {}, set(), {}
         # Names often end with half of an address ("shelly-12ab34"): only the registry tells them from a word.
         self.known, serials = {}, set()
         for device in registered:
@@ -75,17 +75,22 @@ class Cleaner:
                         text)
 
     def entity(self, entity_id):
-        if (clean := self.text(entity_id)) != entity_id and self.named(entity_id):
-            self.kept.add(entity_id)
-            return entity_id
-        return clean
+        if entity_id not in self.ids:
+            clean = self.text(entity_id)
+            if clean != entity_id and self.named(entity_id):
+                self.kept.add(entity_id)
+                clean = entity_id
+            self.ids[entity_id] = clean
+        return self.ids[entity_id]
 
     def walk(self, node):
         if isinstance(node, dict):
             return {self.text(k): self.walk(v) for k, v in node.items()}
         if isinstance(node, list):
             return [self.walk(v) for v in node]
-        return self.text(node) if isinstance(node, str) else node
+        if isinstance(node, str):  # members of a group are entity ids too
+            return self.ids.get(node) or self.text(node)
+        return node
 
 
 def named_in(root):
@@ -113,40 +118,47 @@ def kept(source, fields):
     return {k: source[k] for k in fields if source.get(k) is not None}
 
 
-def read(config_dir, kept_ids=None) -> dict | None:
+def build(registry, areas, registered, helpers, time_zone, named=lambda entity_id: False, kept_ids=None):
     """`kept_ids`: a set that receives the entity ids kept in spite of an address in them."""
-    root = Path(config_dir)
-    registry = storage(root, "core.entity_registry")
-    if not registry:
-        return None
-    areas = {a["id"]: a["name"] for a in storage(root, "core.area_registry").get("areas", [])}
-    registered = storage(root, "core.device_registry").get("devices", [])
+    areas = {a["id"]: a["name"] for a in areas}
     device_area = {d["id"]: d.get("area_id") for d in registered}
     entities = {}
-    for e in registry["entities"]:
+    for e in registry:
         if e.get("disabled_by"):
             continue
         entities[e["entity_id"]] = {k: v for k, v in {
             "name": e.get("name") or e.get("original_name"), "platform": e.get("platform"),
             "area": e.get("area_id") or device_area.get(e.get("device_id")),
+            "device": e.get("device_id"),
             "device_class": e.get("device_class") or e.get("original_device_class"),
             "unit": e.get("unit_of_measurement"),
+            # Only there to be looked at or set up: diagnostics, signal strength, identify buttons.
+            "category": e.get("entity_category"),
             "capabilities": kept(e.get("capabilities") or {}, CAPABILITIES)}.items() if v}
-    helpers = {}
-    for domain in HELPERS:
-        items = storage(root, domain).get("items", [])
+    found = {}
+    for domain, items in helpers.items():
         if items:
             # `initial` text could be anything typed in a box: left out.
             fields = [f for f in HELPER_FIELDS if not (domain == "input_text" and f == "initial")]
-            helpers[domain] = {i["id"]: kept(i, fields) for i in sorted(items, key=lambda i: i["id"])}
+            found[domain] = {i["id"]: kept(i, fields) for i in sorted(items, key=lambda i: i["id"])}
     # Random ids made up by HA: device triggers point at them.
-    ids = {e["id"]: e["entity_id"] for e in registry["entities"] if e.get("id") and e["entity_id"] in entities}
-    cleaner = Cleaner(registered, named_in(root))
+    ids = {e["id"]: e["entity_id"] for e in registry if e.get("id") and e["entity_id"] in entities}
+    cleaner = Cleaner(registered, named)
     renamed = {e: cleaner.entity(e) for e in sorted(entities)}
     if kept_ids is not None:
         kept_ids |= cleaner.kept
-    return {"format": 1, "time_zone": storage(root, "core.config").get("time_zone"),
-            "areas": cleaner.walk(areas), "helpers": cleaner.walk(helpers),
+    return {"format": 1, "time_zone": time_zone, "areas": cleaner.walk(areas), "helpers": cleaner.walk(found),
             "entities": dict(sorted((renamed[e], cleaner.walk(spec)) for e, spec in entities.items())),
             "ids": {i: renamed[e] for i, e in ids.items()},
-            "devices": cleaner.walk({d["id"]: d.get("name_by_user") or d.get("name") for d in registered})}
+            "devices": cleaner.walk({d["id"]: d.get("name_by_user") or d.get("name") for d in registered})}, cleaner
+
+
+def read(config_dir, kept_ids=None) -> dict | None:
+    root = Path(config_dir)
+    registry = storage(root, "core.entity_registry")
+    if not registry:
+        return None
+    return build(registry["entities"], storage(root, "core.area_registry").get("areas", []),
+                 storage(root, "core.device_registry").get("devices", []),
+                 {domain: storage(root, domain).get("items", []) for domain in HELPERS},
+                 storage(root, "core.config").get("time_zone"), named_in(root), kept_ids)[0]

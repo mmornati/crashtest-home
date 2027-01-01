@@ -38,6 +38,18 @@ uv venv --python 3.14 && uv pip install -e ".[run]" "homeassistant==2026.12.4"
 .venv/bin/crashtest ui examples/demo-home --scenarios my-scenarios/
 ```
 
+## Your own home
+
+```sh
+cd my-config
+HA_TOKEN=... crashtest import http://homeassistant.local:8123   # your devices, once
+crashtest check .                                                # what is wrong
+crashtest suggest . -o ../suggested                              # first scenarios
+```
+
+With Docker, put `docker run --rm -e HA_TOKEN -v "$PWD:/work"` and the image in place of
+`crashtest`. [More on each step](docs/ci.md).
+
 ## A scenario
 
 ```yaml
@@ -65,8 +77,9 @@ if one fails. [All the steps](docs/scenarios.md).
 | `crashtest run` | play scenarios, with a report for people and one for CI |
 | `crashtest chaos` | lose the devices one by one |
 | `crashtest diff` | what changes between two versions of a config |
-| `crashtest devices` | make a clean list of your devices, to commit with your config |
-| `crashtest states` | read the current states, to start from them |
+| `crashtest import` | read your devices and their states from your Home Assistant |
+| `crashtest suggest` | write first scenarios for the automations that have none |
+| `crashtest devices`, `states` | the two halves of `import`, the first one without a token |
 | `crashtest day` | read a real day in the history, to play it again with `diff` |
 | `crashtest export` | the whole home in one file |
 | `crashtest schema` | JSON Schema of scenarios, for your editor |

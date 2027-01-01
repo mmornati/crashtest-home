@@ -25,7 +25,7 @@ export type Loss = {
 }
 export type Finding = { level: 'broken' | 'risk'; kind: string; subject: string; text: string; where: string[] }
 export type Checkup = {
-  home: Summary & { devices: number; unknown: number; all_devices: number }; knows_devices: boolean
+  home: Summary & { devices: number; unknown: number; assumed: number; all_devices: number }; knows_devices: boolean
   findings: Finding[]; losses: Loss[]
   scenarios: { total: number; passed: number }
   coverage: { automations: number; played: number; never: string[] }

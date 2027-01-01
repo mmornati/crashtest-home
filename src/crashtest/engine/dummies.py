@@ -132,6 +132,10 @@ class Cover(Dummy, CoverEntity):
         self.put(0)
 
     def put(self, value):
+        self._attr_is_opening, self._attr_is_closing = value == "opening", value == "closing"
+        if value in ("opening", "closing"):  # on its way, wherever it was
+            self._attr_is_closed = False
+            return
         position = {"open": 100, "closed": 0}.get(value, value)
         if position == "unknown":
             self._attr_current_cover_position = self._attr_is_closed = None

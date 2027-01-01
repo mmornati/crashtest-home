@@ -1,7 +1,6 @@
 """The interface's server: one simulated home per browser tab, driven over a WebSocket."""
 import asyncio
 import json
-import re
 from datetime import datetime
 from pathlib import Path
 
@@ -9,7 +8,7 @@ import yaml
 from aiohttp import WSMsgType, web
 
 from .chaos import situation
-from .scenario import Player, ScenarioError, check, load, play
+from .scenario import Player, ScenarioError, check, load, play, write_new
 from .simulation import Simulation, SimulationError
 
 PAGE = Path(__file__).parent / "ui" / "index.html"
@@ -74,11 +73,6 @@ async def run_chaos(request):
     return web.json_response(await asyncio.to_thread(situation, request.app[SNAPSHOT], scenario))
 
 
-class Dumper(yaml.SafeDumper):
-    def increase_indent(self, flow=False, indentless=False):
-        return super().increase_indent(flow, False)
-
-
 async def save_scenario(request):
     """One new file per scenario; never over an existing one."""
     folder = request.app[FOLDER]
@@ -89,18 +83,11 @@ async def save_scenario(request):
         check([scenario], "new scenario")
     except ScenarioError as err:
         raise web.HTTPBadRequest(text=str(err)) from None
-    stem = re.sub(r"\W+", "-", scenario["scenario"].lower()).strip("-")[:60] or "scenario"
-    folder.mkdir(parents=True, exist_ok=True)
-    text = yaml.dump(scenario, Dumper=Dumper, allow_unicode=True, sort_keys=False, width=110)
-    for number in range(1, 1000):
-        path = folder / f"{stem}{'' if number == 1 else f'-{number}'}.yaml"
-        try:
-            with path.open("x", encoding="utf-8") as f:
-                f.write(text)
-        except FileExistsError:
-            continue
-        return web.json_response({"file": path.name, "yaml": text})
-    raise web.HTTPConflict(text="too many scenarios with this name")
+    try:
+        path, text = write_new(folder, scenario)
+    except FileExistsError as err:
+        raise web.HTTPConflict(text=str(err)) from None
+    return web.json_response({"file": path.name, "yaml": text})
 
 
 async def live(request):
