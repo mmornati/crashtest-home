@@ -1,4 +1,5 @@
 // What happened, and how to read it. No React here, so that it is easy to test.
+import { t } from './i18n'
 
 export type Cause = { cause?: number }
 export type Event = { n: number; time: string } & Cause & (
@@ -39,24 +40,24 @@ export type Scenario = { scenario: string; start: string; steps: Step[]; time_zo
 export function say(step: Step, name: (id: string) => string): string {
   const [verb, arg] = Object.entries(step)[0]
   const many = (v: unknown) => {
-    if (v && typeof v === 'object' && !Array.isArray(v)) return `everything on ${String((v as { network?: string }).network)}`
+    if (v && typeof v === 'object' && !Array.isArray(v)) return t.everythingOn(String((v as { network?: string }).network))
     const ids = listed(v)
-    return ids.length > 3 ? `${ids.length} devices` : ids.map(name).join(', ')
+    return ids.length > 3 ? t.manyDevices(ids.length) : ids.map(name).join(', ')
   }
   const pairs = (v: unknown, link: string) => Object.entries(v as object).map(([id, value]) =>
-    `${name(id)} ${link} ${typeof value === 'boolean' ? (value ? 'on' : 'off') : typeof value === 'object' ? JSON.stringify(value) : value}`).join(', ')
+    `${name(id)} ${link} ${typeof value === 'boolean' ? (value ? t.on : t.off) : typeof value === 'object' ? JSON.stringify(value) : value}`).join(', ')
   const call = (v: unknown) => (typeof v === 'string' ? v : Object.entries(v as object).map(([k, x]) => (k === 'action' ? x : k === 'entity_id' ? name(String(x)) : `${k} ${x}`)).join(', '))
   switch (verb) {
-    case 'set': return pairs(arg, 'becomes')
-    case 'lose': return `Lose ${many(arg)}`
-    case 'restore': return `Bring back ${many(arg)}`
-    case 'freeze': return `Freeze ${many(arg)}`
-    case 'unfreeze': return `Unfreeze ${many(arg)}`
-    case 'wait': return `Wait ${arg}`
-    case 'until': return `Wait until ${arg}`
-    case 'expect': return `Expect ${pairs(arg, 'to be')}`
-    case 'expect_called': return `Expect the action ${call(arg)}`
-    case 'expect_not_called': return `Expect no action ${call(arg)}`
+    case 'set': return pairs(arg, t.becomes)
+    case 'lose': return t.sayLose(many(arg))
+    case 'restore': return t.sayRestore(many(arg))
+    case 'freeze': return t.sayFreeze(many(arg))
+    case 'unfreeze': return t.sayUnfreeze(many(arg))
+    case 'wait': return t.sayWait(String(arg))
+    case 'until': return t.sayUntil(String(arg))
+    case 'expect': return t.sayExpect(pairs(arg, t.toBe))
+    case 'expect_called': return t.sayCalled(call(arg))
+    case 'expect_not_called': return t.sayNotCalled(call(arg))
     default: return `${verb.replaceAll('_', ' ')}: ${typeof arg === 'string' ? arg : JSON.stringify(arg)}`
   }
 }
@@ -76,26 +77,30 @@ export const listed = (v: unknown): string[] => (Array.isArray(v) ? v.map(String
 export const clock = (time: string) => time.slice(11, 19)
 export const day = (time: string) => {
   const [y, m, d] = time.slice(0, 10).split('-').map(Number)
-  return new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'long', timeZone: 'UTC' })
+  return new Intl.DateTimeFormat(t.locale, { weekday: 'short', day: 'numeric', month: 'long', timeZone: 'UTC' })
     .format(new Date(Date.UTC(y, m - 1, d)))
 }
 
-export const words = (action: string) => action.split('.')[1].replaceAll('_', ' ')
+export const words = (action: string) => {
+  const verb = action.split('.')[1]
+  return t.actions[verb] ?? verb.replaceAll('_', ' ')
+}
 
 export function title(e: Event, name: (id: string) => string): string {
   switch (e.kind) {
     case 'state':
-      if (e.new === LOST) return `${name(e.entity_id)} is lost`
-      if (e.old === LOST) return `${name(e.entity_id)} is back, ${e.new}`
-      return `${name(e.entity_id)}: ${e.new}`
+      if (e.new === LOST) return t.isLost(name(e.entity_id))
+      if (e.old === LOST) return t.isBack(name(e.entity_id), String(e.new))
+      return t.pair(name(e.entity_id), String(e.new))
     case 'automation': return e.name
     case 'log': return e.text
     case 'call': {
       const targets = listed(e.data.entity_id ?? e.data.area_id)
-      const shown = targets.length > 3 ? `${targets.length} devices` : targets.map(name).join(', ')
-      if (shown) return `${words(e.action)}: ${shown}`
+      const shown = targets.length > 3 ? t.manyDevices(targets.length) : targets.map(name).join(', ')
+      if (shown) return t.pair(words(e.action), shown)
       const said = e.data.title ?? e.data.message ?? e.data.topic
-      return `${e.action.startsWith('notify') || e.action.startsWith('persistent') ? 'notify' : e.action}${said ? `: ${said}` : ''}`
+      const what = e.action.startsWith('notify') || e.action.startsWith('persistent') ? t.notify : e.action
+      return said ? t.pair(what, String(said)) : what
     }
   }
 }

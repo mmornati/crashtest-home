@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Analysis, Analyse } from './Analysis'
 import type { Opened } from './api'
+import { LANGUAGES, preferred, remember, speak, t, type Language } from './i18n'
 import { LiveHome } from './Live'
 import { Marker } from './Marker'
 import type { Checkup, Run } from './model'
@@ -23,6 +24,8 @@ async function read(): Promise<Data> {
 
 function App({ data }: { data: Data }) {
   const [tab, setTab] = useState<'live' | 'scenarios' | 'analysis'>('live')
+  const [language, setLanguage] = useState<Language>(preferred)
+  speak(language)
   const [opened, setOpened] = useState<Opened | null>(null)
   return (
     <>
@@ -30,12 +33,16 @@ function App({ data }: { data: Data }) {
         <Marker look="active" size={30} />
         <span className="brand">CrashTest Home</span>
         {data ? <span className="about">Home Assistant {data.ha_version}</span> : (
-          <nav aria-label="Pages">
-            <button type="button" aria-current={tab === 'live'} onClick={() => setTab('live')}>Live</button>
-            <button type="button" aria-current={tab === 'scenarios'} onClick={() => setTab('scenarios')}>Scenarios</button>
-            <button type="button" aria-current={tab === 'analysis'} onClick={() => setTab('analysis')}>Analysis</button>
+          <nav aria-label={t.pages}>
+            <button type="button" aria-current={tab === 'live'} onClick={() => setTab('live')}>{t.live}</button>
+            <button type="button" aria-current={tab === 'scenarios'} onClick={() => setTab('scenarios')}>{t.scenarios}</button>
+            <button type="button" aria-current={tab === 'analysis'} onClick={() => setTab('analysis')}>{t.analysis}</button>
           </nav>
         )}
+        <select className="language" value={language} aria-label={t.language}
+          onChange={(e) => { const chosen = e.target.value as Language; remember(chosen); setLanguage(chosen) }}>
+          {Object.entries(LANGUAGES).map(([code, { name }]) => <option key={code} value={code} lang={code}>{name}</option>)}
+        </select>
       </header>
       {data?.check ? <Analysis check={data.check} /> : data ? <Report runs={data.runs} /> : (
         <>

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { House } from './House'
 import { api, type Opened } from './api'
+import { t } from './i18n'
 import { clock, day, statesAt, type Loss, type Run, type Scenario } from './model'
 import { Timeline } from './Timeline'
 
@@ -31,14 +32,14 @@ export function RunView({ run }: { run: Run }) {
       {run.events.length > run.boot && (
         <div className="scrub">
           <div className="now"><span>{time && day(time)}</span><strong>{time && clock(time)}</strong></div>
-          <input type="range" min={run.boot} max={run.events.length} value={until} aria-label="Moment"
+          <input type="range" min={run.boot} max={run.events.length} value={until} aria-label={t.moment}
             onChange={(e) => setUntil(Number(e.target.value))} />
         </div>
       )}
       <div className="live">
         <div className="left">
           <House entities={shown} states={states} unit={() => ''} selected={device} onSelect={setDevice} touched={touched} />
-          {shown.length < run.entities.length && <button type="button" className="quiet" onClick={() => setEverything(true)}>Show the {run.entities.length - shown.length} others, which did not move</button>}
+          {shown.length < run.entities.length && <button type="button" className="quiet" onClick={() => setEverything(true)}>{t.showStill(run.entities.length - shown.length)}</button>}
         </div>
         <div className="right">
           <Timeline events={run.events} from={run.boot} until={until} devices={devices} name={name} selected={event} onSelect={setEvent} all={all} onAll={setAll} marks={marks} />
@@ -53,8 +54,8 @@ export function Report({ runs }: { runs: Run[] }) {
   const failed = runs.filter((r) => !r.ok).length
   return (
     <main className="runs">
-      <nav aria-label="Scenarios">
-        <h1>{failed ? `${failed} of ${runs.length} scenarios failed` : `All ${runs.length} scenarios passed`}</h1>
+      <nav aria-label={t.scenarios}>
+        <h1>{failed ? t.someFailed(failed, runs.length) : t.allPassed(runs.length)}</h1>
         <ul>{runs.map((r, i) => (
           <li key={`${r.file} ${r.scenario}`}><button type="button" className={r.ok ? 'pass' : 'fail'} aria-current={i === at} onClick={() => setAt(i)}>{r.scenario}</button></li>
         ))}</ul>
@@ -94,32 +95,32 @@ export function Scenarios({ onOpen }: { onOpen: (opened: Opened) => void }) {
     setLosses((l) => ({ ...l, [key(s)]: found }))
   }
 
-  if (!list) return <p className="notice">Reading your scenarios…</p>
-  if (!list.length) return <p className="notice">No scenario yet. Break something in Live, say what you expect, and save it. To save, start with <code>crashtest ui … --scenarios my-scenarios/</code>.</p>
+  if (!list) return <p className="notice">{t.reading}</p>
+  if (!list.length) return <p className="notice">{t.noScenario}</p>
   const chosen = list.find((s) => key(s) === at) ?? list[0]
   const result = results[key(chosen)], loss = losses[key(chosen)]
   const busy = Object.values(results).includes('running')
   return (
     <main className="runs">
-      <nav aria-label="Scenarios">
-        <button type="button" className="primary" disabled={busy} onClick={() => void playAll()}>Play them all</button>
+      <nav aria-label={t.scenarios}>
+        <button type="button" className="primary" disabled={busy} onClick={() => void playAll()}>{t.playAll}</button>
         <ul>{list.map((s) => {
           const r = results[key(s)]
           return <li key={key(s)}><button type="button" aria-current={s === chosen} className={isRun(r) ? (r.ok ? 'pass' : 'fail') : r === 'running' ? 'running' : ''} onClick={() => setAt(key(s))}>{s.name}</button></li>
         })}</ul>
       </nav>
       <div className="stage">
-        {chosen.error ? <p className="notice error">This file cannot be read: {chosen.error}</p> : (
+        {chosen.error ? <p className="notice error">{t.unreadable(chosen.error)}</p> : (
           <div className="deck">
-            <button type="button" className="primary" disabled={busy} onClick={() => void play(chosen)}>{result ? 'Play it again' : 'Play it'}</button>
-            <button type="button" className="break" disabled={loss === 'running'} onClick={() => void chaos(chosen)}>Lose each device in turn</button>
-            <button type="button" onClick={() => onOpen({ file: chosen.file, name: chosen.name, scenario: chosen.scenario! })}>Open it in Live</button>
+            <button type="button" className="primary" disabled={busy} onClick={() => void play(chosen)}>{result ? t.playAgain : t.playOne}</button>
+            <button type="button" className="break" disabled={loss === 'running'} onClick={() => void chaos(chosen)}>{t.loseEach}</button>
+            <button type="button" onClick={() => onOpen({ file: chosen.file, name: chosen.name, scenario: chosen.scenario! })}>{t.openLive}</button>
             <code>{chosen.file}</code>
           </div>
         )}
-        {loss === 'running' && <p className="notice">Losing each device of this scenario for five minutes, then waiting half an hour…</p>}
+        {loss === 'running' && <p className="notice">{t.losing}</p>}
         {loss && loss !== 'running' && (Array.isArray(loss) ? <Losses found={loss} /> : <p className="notice error">{loss.failed}</p>)}
-        {result === 'running' && <p className="notice">Playing…</p>}
+        {result === 'running' && <p className="notice">{t.playing}</p>}
         {result && result !== 'running' && !isRun(result) && <p className="notice error">{result.failed}</p>}
         {isRun(result) ? <RunView key={key(chosen) + result.events.length} run={result} /> : !result && !loss && !chosen.error && <h2 className="title">{chosen.name}</h2>}
       </div>
@@ -128,18 +129,18 @@ export function Scenarios({ onOpen }: { onOpen: (opened: Opened) => void }) {
 }
 
 export function Losses({ found }: { found: Loss[] }) {
-  if (!found.length) return <p className="notice">This scenario touches no device, so there is nothing to lose.</p>
+  if (!found.length) return <p className="notice">{t.nothingToLose}</p>
   const order = (l: Loss) => (l.stuck.length || l.errors.length ? 0 : l.reactions.length ? 1 : 2)
   return (
-    <section className="losses" aria-label="What each loss does">
+    <section className="losses" aria-label={t.lossesLabel}>
       {[...found].sort((a, b) => order(a) - order(b)).map((l) => (
         <div key={`${l.entity_id} ${l.situation ?? ''}`} className={order(l) === 0 ? 'fail' : ''}>
-          <h3>Without <code>{l.entity_id}</code>{l.situation && <small>, in “{l.situation}”</small>}</h3>
+          <h3>{t.without(<code>{l.entity_id}</code>)}{l.situation && <small>{t.inSituation(l.situation)}</small>}</h3>
           <ul>
-            {l.stuck.map((s) => <li key={s.entity_id} className="bad"><code>{s.entity_id}</code> was {s.before}. It stays {s.after}, even once the device is back.</li>)}
-            {l.errors.map((e) => <li key={e} className="bad">Breaks: {e}</li>)}
+            {l.stuck.map((s) => <li key={s.entity_id} className="bad">{t.stuck(<code>{s.entity_id}</code>, s.before, s.after)}</li>)}
+            {l.errors.map((e) => <li key={e} className="bad">{t.breaks(e)}</li>)}
             {l.reactions.map((r) => <li key={r}>{r.replace('-> ', '')}</li>)}
-            {order(l) === 2 && <li>Nothing changes.</li>}
+            {order(l) === 2 && <li>{t.nothingChanges}</li>}
           </ul>
         </div>
       ))}

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Marker } from './Marker'
+import { t } from './i18n'
 import { domain, look, LOST, typed, type Entity } from './model'
 
 // What a device can be, for the ones that have few states.
@@ -27,43 +28,43 @@ export function Bench({ entity, unit, busy, act, onCheck }: {
     <section className="bench" aria-label={entity.name}>
       <header>
         <Marker look={look(state)} size={44} />
-        <div><h2>{entity.name}</h2><code>{id}</code>{entity.frozen && <p className="hint">Frozen: it keeps saying {state}, whatever happens.</p>}</div>
-        <strong>{lost ? 'lost' : `${state}${look(state) === 'value' ? unit : ''}`}</strong>
+        <div><h2>{entity.name}</h2><code>{id}</code>{entity.frozen && <p className="hint">{t.frozen(state)}</p>}</div>
+        <strong>{lost ? t.lost : `${state}${look(state) === 'value' ? unit : ''}`}</strong>
       </header>
       {entity.kind === 'computed' ? (
-        <p className="hint">Your config works this one out. Change the devices it reads.</p>
+        <p className="hint">{t.computedHint}</p>
       ) : (
         <div className="controls">
           {!lost && choices && choices.map((c) => (
-            <button type="button" key={c} disabled={busy || c === state} onClick={() => set(c)}>Set {c.replaceAll('_', ' ')}</button>
+            <button type="button" key={c} disabled={busy || c === state} onClick={() => set(c)}>{t.setTo(c.replaceAll('_', ' '))}</button>
           ))}
           {!lost && !choices && (
             <form onSubmit={(e) => { e.preventDefault(); set(typed(text)) }}>
-              {numeric && <button type="button" disabled={busy} aria-label="Less" onClick={() => set(step(state, -1))}>−</button>}
-              <input value={text} aria-label={`New value of ${entity.name}`} inputMode={numeric ? 'decimal' : 'text'}
+              {numeric && <button type="button" disabled={busy} aria-label={t.less} onClick={() => set(step(state, -1))}>−</button>}
+              <input value={text} aria-label={t.newValue(entity.name)} inputMode={numeric ? 'decimal' : 'text'}
                 onChange={(e) => setText(e.target.value)} />
-              {numeric && <button type="button" disabled={busy} aria-label="More" onClick={() => set(step(state, 1))}>+</button>}
-              <button type="submit" disabled={busy || text === state}>Set</button>
+              {numeric && <button type="button" disabled={busy} aria-label={t.plus} onClick={() => set(step(state, 1))}>+</button>}
+              <button type="submit" disabled={busy || text === state}>{t.set}</button>
             </form>
           )}
           {entity.kind === 'device' && (lost
-            ? <button type="button" className="primary" disabled={busy} onClick={() => act('restore', id)}>Bring it back</button>
-            : <button type="button" className="break" disabled={busy} onClick={() => act('lose', id)}>Lose it</button>)}
+            ? <button type="button" className="primary" disabled={busy} onClick={() => act('restore', id)}>{t.restore}</button>
+            : <button type="button" className="break" disabled={busy} onClick={() => act('lose', id)}>{t.lose}</button>)}
           {entity.kind === 'device' && !lost && (
             <button type="button" className={entity.frozen ? 'primary' : 'break'} disabled={busy} onClick={() => act(entity.frozen ? 'unfreeze' : 'freeze', id)}>
-              {entity.frozen ? 'Unfreeze it' : 'Freeze it'}</button>
+              {entity.frozen ? t.unfreeze : t.freeze}</button>
           )}
         </div>
       )}
       <form className="expect" onSubmit={(e) => { e.preventDefault(); onCheck(id, wanted) }}>
-        <label>At this moment I expect {choices ? (
+        <label>{t.iExpect} {choices ? (
           <select value={wanted} onChange={(e) => setWanted(e.target.value)}>
-            {[...new Set([...choices, state])].map((c) => <option key={c} value={c}>{c === LOST ? 'lost' : c.replaceAll('_', ' ')}</option>)}</select>
+            {[...new Set([...choices, state])].map((c) => <option key={c} value={c}>{c === LOST ? t.lost : c.replaceAll('_', ' ')}</option>)}</select>
         ) : <input value={wanted} onChange={(e) => setWanted(e.target.value)} />}</label>
-        <button type="submit" disabled={busy || !wanted}>Check</button>
+        <button type="submit" disabled={busy || !wanted}>{t.check}</button>
       </form>
       {!!entity.used?.length && (
-        <details><summary>Used in {entity.used.length} place{entity.used.length > 1 ? 's' : ''}</summary>
+        <details><summary>{t.usedIn(entity.used.length)}</summary>
           <ul>{entity.used.map((u) => <li key={u}>{u}</li>)}</ul></details>
       )}
     </section>

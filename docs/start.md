@@ -85,7 +85,8 @@ docker run --rm -p 127.0.0.1:8321:8321 --user "$(id -u):$(id -g)" -v "$PWD:/work
   ui config --scenarios config/crashtest/scenarios --host 0.0.0.0
 ```
 
-Open http://127.0.0.1:8321. Ctrl+C in the terminal stops it. Now ask your home a question you have
+Open http://127.0.0.1:8321. Ctrl+C in the terminal stops it. The interface is in English
+or French, as your browser asks: change it at the top right. Now ask your home a question you have
 wondered about:
 
 1. Find a device, and change it. Your automations react in *What happened*.
