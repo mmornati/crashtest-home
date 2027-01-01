@@ -1,0 +1,102 @@
+{
+  "langs": [
+    "en"
+  ],
+  "engine": "elevenlabs",
+  "voices": {
+    "elevenlabs": {
+      "en": {
+        "voice": "Hank - Deep and Engaging Narrator",
+        "model": "Eleven v4"
+      }
+    }
+  },
+  "scenes": [
+    {
+      "id": "ready",
+      "min": 6,
+      "tail": 0.9,
+      "chapter": {
+        "en": "Ten minutes"
+      },
+      "en": [
+        "Your first crash test, in ten minutes.",
+        "You need Docker, a terminal, and a copy of your Home Assistant config."
+      ]
+    },
+    {
+      "id": "get",
+      "min": 8,
+      "tail": 0.9,
+      "chapter": {
+        "en": "1. Get the app"
+      },
+      "en": [
+        "Step one. Get the app.",
+        "One image, for the version your Home Assistant runs.",
+        "One small command, and you are ready."
+      ]
+    },
+    {
+      "id": "devices",
+      "min": 12,
+      "tail": 0.9,
+      "chapter": {
+        "en": "2. Bring your devices"
+      },
+      "en": [
+        "Step two. Bring your devices.",
+        "In your profile, create an access token.",
+        "Then, import.",
+        "It only asks questions. Nothing is written to your home.",
+        "When it is done, delete the token."
+      ]
+    },
+    {
+      "id": "test",
+      "min": 14,
+      "tail": 0.9,
+      "chapter": {
+        "en": "3. Write a test"
+      },
+      "en": [
+        "Step three. Write your first test.",
+        "Open the interface, and break something.",
+        "We lose the power meter.",
+        "One minute later, it comes back.",
+        "What do you expect?",
+        "The dehumidifier should run.",
+        "Press check, and save.",
+        "That is your test."
+      ]
+    },
+    {
+      "id": "run",
+      "min": 12,
+      "tail": 0.9,
+      "chapter": {
+        "en": "4. Run it"
+      },
+      "en": [
+        "Step four. Run it.",
+        "Red.",
+        "The dehumidifier never started again.",
+        "Correct the automation, and run it once more.",
+        "Green."
+      ]
+    },
+    {
+      "id": "end",
+      "min": 8,
+      "tail": 2.6,
+      "chapter": {
+        "en": "Before every change"
+      },
+      "en": [
+        "Now, play it before every change.",
+        "Ten minutes today.",
+        "Quiet nights after that."
+      ]
+    }
+  ]
+}

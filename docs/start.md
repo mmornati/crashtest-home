@@ -1,8 +1,11 @@
 # Getting started
 
-From nothing to a first scenario on your own home, in about 20 minutes. You need Docker,
-and a terminal on Linux or macOS (on Windows, use WSL). Nothing is installed in your
-Home Assistant, and nothing is ever written to it.
+From nothing to a first scenario on your own home, in about ten minutes, plus the first
+download. [Watch it done](https://mmornati.github.io/crashtest-home/video/start/) in 80
+seconds (voice: elevenlabs.io).
+
+You need Docker, and a terminal on Linux or macOS (on Windows, use WSL). Nothing is
+installed in your Home Assistant, and nothing is ever written to it.
 
 Only curious? This opens an invented home at http://127.0.0.1:8321, with three bugs to find:
 

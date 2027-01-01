@@ -22,6 +22,9 @@ working until 2.0.
 
 ## Try it
 
+In a hurry? [Your first crash test in ten minutes](https://mmornati.github.io/crashtest-home/video/start/),
+a film of 80 seconds (voice: elevenlabs.io).
+
 With Docker, on [Maple House](examples/maple-house), an invented home with three real bugs. Nothing of yours is needed:
 
 ```sh
