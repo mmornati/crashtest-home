@@ -35,6 +35,10 @@ async def handle(home, request):
         await home.replay(request["helpers"], request["changes"], request["end"])
     elif do == "everything":
         return home.everything()
+    elif do == "states":
+        return home.states(request["domains"])
+    elif do == "unknown_actions":
+        return home.unknown_actions(request["actions"])
     elif do == "event":
         await home.fire(request["type"], request.get("data"))
     elif do == "mqtt":

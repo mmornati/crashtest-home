@@ -3,13 +3,14 @@ import '@fontsource/barlow-semi-condensed/latin-600.css'
 import '@fontsource/barlow-semi-condensed/latin-700.css'
 import { useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { Analysis } from './Analysis'
 import { LiveHome } from './Live'
 import { Marker } from './Marker'
-import type { Run } from './model'
+import type { Checkup, Run } from './model'
 import { Report, Scenarios } from './Runs'
 import './style.css'
 
-type Data = { runs: Run[]; ha_version: string } | null
+type Data = { runs: Run[]; ha_version: string; check?: Checkup | null } | null
 
 /** The report holds its runs in the page, compressed. The live interface holds nothing. */
 async function read(): Promise<Data> {
@@ -33,7 +34,7 @@ function App({ data }: { data: Data }) {
           </nav>
         )}
       </header>
-      {data ? <Report runs={data.runs} /> : (
+      {data?.check ? <Analysis check={data.check} /> : data ? <Report runs={data.runs} /> : (
         <>
           <div hidden={tab !== 'live'}><LiveHome /></div>
           {tab === 'scenarios' && <Scenarios />}

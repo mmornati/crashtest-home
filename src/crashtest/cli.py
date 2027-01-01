@@ -21,6 +21,15 @@ def main(argv=None):
     t = sub.add_parser("states", help="read the current states of a running Home Assistant, to start from them")
     t.add_argument("url", help="such as http://homeassistant.local:8123. The token comes from HA_TOKEN")
     t.add_argument("-o", "--output", type=Path, default=Path("states.json"))
+    k = sub.add_parser("check", help="analyse a whole home: what is broken, and what a lost device would break")
+    k.add_argument("home", type=Path, help="a HA config directory, or an exported .json")
+    k.add_argument("scenarios", type=Path, nargs="*", help="default: crashtest/scenarios in the config directory")
+    k.add_argument("--start", default=f"{datetime.now():%Y-%m-%d} 12:00:00")
+    k.add_argument("--time-zone", default=None)
+    k.add_argument("-j", "--jobs", type=int, default=0, help="homes simulated at once (default: CPUs minus two)")
+    k.add_argument("--report", type=Path, metavar="DIR", help="write report.html, summary.md and check.json there")
+    k.add_argument("--deep", action="store_true", help="also lose each device in the middle of each scenario (slow)")
+    k.add_argument("--strict", action="store_true", help="exit with 1 if something is broken")
     r = sub.add_parser("run", help="play scenarios")
     r.add_argument("home", type=Path, help="a HA config directory, or an exported .json")
     r.add_argument("scenarios", type=Path, nargs="+")
@@ -119,6 +128,31 @@ def save_runs(runs, folder):
 def open_home(path):
     from .export import export
     return export(path) if path.is_dir() else json.loads(path.read_text(encoding="utf-8"))
+
+
+def scenarios_in(paths):
+    from .scenario import load
+    return [s for p in paths for f in (sorted(p.glob("*.y*ml")) if p.is_dir() else [p]) for s in load(f)]
+
+
+def do_check(args):
+    from importlib.metadata import version
+
+    from .check import check
+    from .report import analysis, html
+    usual = args.home / "crashtest" / "scenarios"
+    began, running = time.monotonic(), version("homeassistant")
+    scenarios = scenarios_in(args.scenarios or ([usual] if usual.is_dir() else []))
+    result = check(open_home(args.home), args.start, args.time_zone, scenarios, args.jobs or None, deep=args.deep,
+                   tell=lambda text: print(f"{time.monotonic() - began:4.0f} s  {text}", file=sys.stderr, flush=True))
+    print(analysis.terminal(result, running))
+    if args.report:
+        args.report.mkdir(parents=True, exist_ok=True)
+        (args.report / "summary.md").write_text(analysis.markdown(result, running), encoding="utf-8")
+        (args.report / "check.json").write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
+        if (page := html.render([], running, result)) is not None:
+            (args.report / "report.html").write_text(page, encoding="utf-8")
+    return int(args.strict and analysis.count(result)[0] > 0)
 
 
 def do_chaos(args):

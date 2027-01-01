@@ -8,6 +8,7 @@ cross a threshold, jump four hours: see what your home does, and why.
 
 ![A home in the simulator: the grid meter is lost, and the dehumidifier stops](docs/live.png)
 
+- **Check** the whole home in one command: what is broken, and what a lost device breaks.
 - **Explore** in the browser: break things, and follow each action back to its cause.
 - **Keep it** as a scenario, and play it on every pull request.
 - **Lose every device in turn** and find what breaks, or never recovers.
@@ -60,6 +61,7 @@ if one fails. [All the steps](docs/scenarios.md).
 | Command | What it does |
 |---|---|
 | `crashtest ui` | your home in the browser |
+| `crashtest check` | analyse the whole home, without writing anything |
 | `crashtest run` | play scenarios, with a report for people and one for CI |
 | `crashtest chaos` | lose the devices one by one |
 | `crashtest diff` | what changes between two versions of a config |

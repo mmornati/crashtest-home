@@ -5,6 +5,7 @@ For each device: lose it, wait, give it back, wait again. Three things count.
 - reactions: what the home did because of the loss
 - stuck:     what was running before, and is not once the device is back
 """
+import os
 from concurrent.futures import ThreadPoolExecutor
 
 from .report.terminal import describe
@@ -33,8 +34,7 @@ def root(events, event):
 
 
 def actuators(sim):
-    return {e["entity_id"]: e["state"] for e in sim.ask(do="everything")
-            if e["entity_id"].split(".")[0] in ACTUATORS}
+    return sim.ask(do="states", domains=ACTUATORS)
 
 
 def crash(sim, entity_id, away, after, usual):
@@ -60,22 +60,43 @@ def crash(sim, entity_id, away, after, usual):
     return {"entity_id": entity_id, "errors": broken, "reactions": list(dict.fromkeys(reactions)), "stuck": stuck}
 
 
-def sweep(snapshot, start, time_zone=None, away="2min", after="1min", only=None, progress=None):
-    """Every device of the home, in one long simulated day."""
-    found = []
-    with Simulation(snapshot, start, time_zone=time_zone) as sim:
-        devices = [e["entity_id"] for e in sim.ask(do="everything") if e["kind"] == "device"]
-        devices = [d for d in devices if not only or any(word in d for word in only)]
-        unknown = sum(e["state"] == "unknown" for e in sim.ask(do="everything") if e["entity_id"] in devices)
-        # What goes wrong anyway: the same hours, with everything in its place.
-        with Simulation(snapshot, start, time_zone=time_zone) as control:
-            control.ask(do="wait", seconds=3600 + len(devices) * (seconds(away) + seconds(after)))
-            usual = set(errors(control.events))
-        sim.ask(do="wait", seconds=3600)
-        for entity_id in devices:
-            result = crash(sim, entity_id, seconds(away), seconds(after), usual)
-            found.append(result)
-            if progress:
+PART = 20  # devices per simulated home. Fixed: the result must not depend on the computer.
+
+
+def control(snapshot, start, time_zone=None, hours=24, timeout=300):
+    """What goes wrong anyway, with everything in its place."""
+    with Simulation(snapshot, start, time_zone=time_zone, timeout=timeout) as sim:
+        sim.ask(do="wait", seconds=hours * 3600)
+        return sim.events, sim.boot
+
+
+def sweep(snapshot, start, time_zone=None, away="2min", after="1min", only=None, progress=None, jobs=None,
+          devices=None, usual=None, timeout=300):
+    """Lose every device of the home (or `devices`), a few per simulated home, all starting at the same time."""
+    with Simulation(snapshot, start, time_zone=time_zone, timeout=timeout) as sim:
+        there = {e["entity_id"]: e["state"] for e in sim.ask(do="everything") if e["kind"] == "device"}
+    devices = [d for d in (there if devices is None else devices)
+               if d in there and (not only or any(word in d for word in only))]
+    unknown = sum(there[d] == "unknown" for d in devices)
+    parts = [devices[i:i + PART] for i in range(0, len(devices), PART)]
+    with ThreadPoolExecutor(jobs or max(1, (os.cpu_count() or 2) - 2)) as pool:
+        if usual is None:
+            hours = 1 + PART * (seconds(away) + seconds(after)) / 3600
+            usual = pool.submit(lambda: set(errors(control(snapshot, start, time_zone, hours, timeout)[0])))
+        else:
+            usual = pool.submit(lambda known=usual: known)
+
+        def one(part):
+            found = []
+            with Simulation(snapshot, start, time_zone=time_zone, timeout=timeout) as sim:
+                sim.ask(do="wait", seconds=3600)
+                for entity_id in part:
+                    found.append(crash(sim, entity_id, seconds(away), seconds(after), usual.result()))
+            return found
+        found = []
+        for part in pool.map(one, parts):
+            found += part
+            for result in part if progress else ():
                 progress(result)
     return found, unknown
 
