@@ -75,6 +75,11 @@ class VirtualLoop(asyncio.SelectorEventLoop):
         super()._run_once()
 
 
+# A wait ends this much after the last timers it reaches, never at the very same instant: a `statistics`
+# sensor forgets a sample once it is older than the limit, so there it would ask again forever.
+PAST = 0.00001
+
+
 class Clock:
     def __init__(self, loop: VirtualLoop, start: datetime):
         self.loop, self.now = loop, start
@@ -119,13 +124,13 @@ class Clock:
     async def advance(self, seconds: float, enough=None):
         """Go through every timer on the way, in order. Stops early once `enough()`."""
         await self.settle()
-        end = self.loop.virtual + seconds
+        end = self.loop.virtual + seconds + PAST
         while True:
             due = min((h._when for h in self.loop._scheduled if not h._cancelled), default=None)
             if due is None or due > end:
                 break
             # A hair past the timer, so HA never sees itself woken too early.
-            self._jump(max(min(due + 0.0005, end), self.loop.virtual + 0.0001))
+            self._jump(max(min(due + 0.0005, end), due + PAST, self.loop.virtual + 0.0001))
             await self.settle()
             if enough and enough():
                 return

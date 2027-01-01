@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- A scenario no longer stops with "the home never settles" when a wait ends at the very
+  instant a `statistics` sensor forgets a sample.
+
 ## 1.1.0
 
 - The interface and `report.html` speak French as well as English. They follow your

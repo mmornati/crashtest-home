@@ -146,6 +146,36 @@ automation:
     assert "never settles" in run["error"]
 
 
+def test_a_wait_that_ends_when_a_sample_is_forgotten(home):
+    """At that very instant it is not too old yet: the sensor asks again, and time has to pass."""
+    run = home("""
+sensor:
+- {platform: statistics, name: Hot, entity_id: sensor.temp, state_characteristic: value_max, max_age: {minutes: 20}}
+""")("""
+- set: {sensor.temp: 30}
+- wait: 10min
+- set: {sensor.temp: 20}
+- expect: {sensor.hot: 30}
+- wait: 10min
+- expect: {sensor.hot: 20}
+- wait: 5min
+- expect: {sensor.hot: 20}
+""", given={"sensor.temp": 15})
+    assert verdicts(run) == [True, True, True]
+    assert run["steps"][-1]["time"][11:19] == "18:25:00"
+
+
+def test_a_wait_as_long_as_the_delay_reaches_it(home):
+    run = home(HEATER)("""
+- wait: 10min
+- set: {sensor.temp: 15}
+- wait: 5min
+- wait: 5min
+- expect: {switch.heater: on}
+""", given={"sensor.temp": 21})
+    assert verdicts(run) == [True]
+
+
 def test_same_input_same_run(home):
     play = home(HEATER + """
 - {id: tick, alias: Tick, triggers: [{trigger: time_pattern, minutes: /5}], actions: [{action: notify.tick}]}
