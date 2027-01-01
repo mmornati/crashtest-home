@@ -22,6 +22,7 @@ UNAVAILABLE = "unavailable"
 
 class Dummy:
     _attr_should_poll = False
+    frozen = False
 
     # HA caches `_attr_*` values and drops the cache on assignment, but only for
     # attributes its own classes declare: the ones that change are set in reset().
@@ -55,7 +56,8 @@ class Dummy:
             self.put(value)
 
     def write(self):
-        self.async_write_ha_state()
+        if not self.frozen:
+            self.async_write_ha_state()
 
 
 class Sensor(Dummy, SensorEntity):

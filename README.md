@@ -11,7 +11,7 @@ cross a threshold, jump four hours: see what your home does, and why.
 - **Check** the whole home in one command: what is broken, and what a lost device breaks.
 - **Explore** in the browser: break things, and follow each action back to its cause.
 - **Keep it** as a scenario, and play it on every pull request.
-- **Lose every device in turn** and find what breaks, or never recovers.
+- **Lose or freeze** a device, or a whole network, and find what breaks, or never recovers.
 - **Compare two versions** of your config: only the actions that change.
 
 Not affiliated with Home Assistant. Young project: expect rough edges.

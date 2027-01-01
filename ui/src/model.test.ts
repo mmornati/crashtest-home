@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chain, clock, duration, family, look, record, statesAt, title, toSeconds, worthShowing, type Event } from './model'
+import { chain, clock, duration, family, look, record, say, statesAt, title, toSeconds, worthShowing, type Event } from './model'
 
 const t = '2026-06-15T13:05:00.000+02:00'
 const events: Event[] = [
@@ -32,6 +32,12 @@ describe('reading a run', () => {
 })
 
 describe('recording', () => {
+  it('says each step in words', () => {
+    const name = (id: string) => id.split('.')[1]
+    expect([{ set: { 'switch.a': true, 'sensor.b': 3 } }, { lose: { network: 'mqtt' } }, { freeze: 'sensor.b' }, { wait: '1h' },
+      { expect_called: { action: 'switch.turn_on', entity_id: 'switch.a' } }, { forget_calls: true }].map((s) => say(s, name))).toEqual([
+      'a becomes on, b becomes 3', 'Lose everything on mqtt', 'Freeze b', 'Wait 1h', 'Expect the action switch.turn_on, a', 'forget calls: true'])
+  })
   it('writes durations and reads them back', () => {
     for (const s of [0, 45, 600, 5400, 90061]) expect(toSeconds(duration(s))).toBe(s)
   })

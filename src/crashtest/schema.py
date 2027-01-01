@@ -3,7 +3,9 @@
 ENTITY = r"^[a-z_]+\.[a-z0-9_]+$"
 DURATION = {"type": "string", "pattern": r"^\s*(\d+(\.\d+)?\s*(min|[smhd])\s*)+$", "examples": ["30s", "10min", "1h30min"]}
 VALUES = {"type": "object", "propertyNames": {"pattern": ENTITY}, "minProperties": 1}
-ENTITIES = {"oneOf": [{"type": "string", "pattern": ENTITY}, {"type": "array", "items": {"type": "string", "pattern": ENTITY}}]}
+ENTITIES = {"oneOf": [{"type": "string", "pattern": ENTITY}, {"type": "array", "items": {"type": "string", "pattern": ENTITY}},
+                      {"type": "object", "required": ["network"], "additionalProperties": False,
+                       "properties": {"network": {"type": "string", "examples": ["mqtt", "hue"]}}}]}
 CALL = {"oneOf": [{"type": "string", "pattern": ENTITY}, {
     "type": "object", "required": ["action"], "properties": {
         "action": {"type": "string", "pattern": ENTITY}, "entity_id": {"type": "string"},
@@ -14,6 +16,8 @@ STEPS = {
     "set": (VALUES, "Change devices or helpers. A value, or attributes with an optional `state`."),
     "lose": (ENTITIES, "Make devices unavailable."),
     "restore": (ENTITIES, "Bring them back with the value they had."),
+    "freeze": (ENTITIES, "They keep saying the same thing, whatever really happens."),
+    "unfreeze": (ENTITIES, "They catch up with what they really are."),
     "wait": (DURATION, "Let time pass. Every timer on the way runs."),
     "until": ({"type": "string", "pattern": r"^([01]?\d|2[0-3]):[0-5]\d$"}, 'Go to the next 05:30. With quotes: "05:30".'),
     "event": ({"type": "object", "required": ["type"], "properties": {"type": {"type": "string"}, "data": {"type": "object"}}},

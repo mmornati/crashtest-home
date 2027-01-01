@@ -68,11 +68,15 @@ input, select { background: var(--rig); border: 1.5px solid var(--line); border-
 .right { position: sticky; top: 1rem; max-height: calc(100vh - 2rem); grid-template-rows: auto minmax(8rem, 1fr) auto; overflow: auto; }
 .house { display: grid; gap: 1.1rem; }
 .search { width: 100%; }
+.spare { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; } .spare span { color: var(--soft); }
+.steps { padding: 0 1rem 0.6rem; max-height: 12rem; overflow: auto; counter-reset: step; }
+.steps li { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 0.75rem; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.bench details ul { max-height: 9rem; overflow: auto; color: var(--soft); } .bench summary { cursor: pointer; color: var(--steel); }
 .room h2 { padding-bottom: 0.3rem; border-bottom: 1.5px solid var(--ink); }
 .room ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(15.5rem, 1fr)); column-gap: 1.25rem; }
-.device { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 0.6rem; width: 100%; text-align: left; font-weight: 500;
+.device { height: 100%; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 0.6rem; width: 100%; text-align: left; font-weight: 500;
   background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 0.42rem 0.25rem; }
-.device .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.device .name { overflow-wrap: anywhere; line-height: 1.2; } /* what tells two sensors apart is often at the end */
 .device .state { color: var(--soft); white-space: nowrap; max-width: 9rem; overflow: hidden; text-overflow: ellipsis; }
 .device.active .state, .device.value .state { color: var(--ink); font-weight: 700; }
 .device.lost .state { color: var(--impact); font-weight: 700; }
@@ -142,8 +146,11 @@ input, select { background: var(--rig); border: 1.5px solid var(--line); border-
 
 @media (max-width: 60rem) {
   .live, .runs { grid-template-columns: minmax(0, 1fr); }
-  .right { position: static; max-height: none; order: -1; } .runs > nav { position: static; max-height: none; }
-  .timeline { max-height: 60vh; } .deck > .quiet { margin-left: 0; } .jumps, .network { flex-wrap: wrap; }
+  .top { flex-wrap: wrap; row-gap: 0.3rem; } .top nav { margin-left: 0; }
+  .live { display: flex; flex-direction: column; align-items: stretch; }
+  .left, .right { display: contents; } /* the device first, then what it does, then the whole house */
+  .bench { order: 1; } .timeline { order: 2; } .recording { order: 3; } .house { order: 4; } .runs > nav { position: static; max-height: none; }
+  .timeline { max-height: 45vh; } .deck > .quiet { margin-left: 0; } .jumps, .network { flex-wrap: wrap; }
   .why { padding-left: 1rem; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

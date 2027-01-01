@@ -30,8 +30,8 @@ answers "why".
 
 - **Not the hardware.** Radio, Wi-Fi, latency and the integrations themselves are not
   there. A custom integration is replaced like any other.
-- **Dummies are polite.** Real devices lag, repeat themselves and freeze. Turn each
-  real incident into a scenario.
+- **Dummies are polite.** Real devices lag and repeat themselves. Turn each real
+  incident into a scenario.
 - **No physics.** A heater does not heat. Use `react` or `set`.
 - **Device conditions and actions** without an entity are not simulated: conditions
   are false and actions only recorded. The export says so.

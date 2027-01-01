@@ -87,6 +87,36 @@ def test_break_record_and_play_again(page, address, tmp_path):
     page.locator(".runs li button.fail").wait_for(timeout=30000)
 
 
+def test_change_a_scenario_without_yaml(page, address, tmp_path):
+    button = lambda name: page.get_by_role("button", name=name, exact=True)  # noqa: E731
+    story = {"scenario": "Cellar", "start": "2026-06-15 12:00:00", "steps": [
+        {"set": {"sensor.grid_power": -1500}}, {"wait": "6min"}, {"lose": "sensor.grid_power"}, {"wait": "1min"},
+        {"expect": {"switch.dehumidifier": "on"}}]}
+    (tmp_path / "cellar.yaml").write_text(yaml.safe_dump(story))
+    page.goto(address)
+    button("Scenarios").click()
+    button("Open it in Live").click()
+    page.get_by_role("heading", name="Changing cellar.yaml, 5 steps").wait_for()
+    page.get_by_text("Not as expected: switch.dehumidifier is on").wait_for()
+    button("Remove: Lose Grid power (Outside)").click()
+    page.get_by_role("heading", name="Changing cellar.yaml, 4 steps").wait_for()
+    page.get_by_text("As expected: switch.dehumidifier is on").wait_for()
+    button("Save scenario").click()
+    page.get_by_text("Saved in cellar.yaml").wait_for()
+    assert len(yaml.safe_load((tmp_path / "cellar.yaml").read_text())["steps"]) == 4
+    page.get_by_role("button", name="Grid power").first.click()
+    button("Freeze it").click()
+    page.get_by_text("Frozen: it keeps saying -1500").wait_for()
+    page.get_by_text("Freeze Grid power (Outside)").wait_for()
+
+
+def test_analyse_from_the_page(page, address):
+    page.goto(address)
+    page.get_by_role("button", name="Analysis", exact=True).click()
+    page.get_by_role("button", name="Analyse my home").click()
+    page.get_by_role("heading", name="What your scenarios cover").wait_for(timeout=60000)
+
+
 def test_report_opens_without_a_server(page, tmp_path):
     main(["run", str(DEMO), str(DEMO / "crashtest/scenarios"), "--report", str(tmp_path)])
     page.goto((tmp_path / "report.html").as_uri())

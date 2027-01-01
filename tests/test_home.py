@@ -182,3 +182,34 @@ def test_a_cover_on_its_way(home):
         "[{set: {cover.c: closing}}, {expect_called: notify.me}, {expect: {cover.c: closing}}, {set: {cover.c: closed}}, {expect: {cover.c: closed}}]",
         given={"cover.c": "open"})
     assert verdicts(run) == [True] * 3
+
+
+def test_frozen_devices_keep_saying_the_same(home):
+    run = home({"automation": []})("""
+- freeze: [sensor.t, switch.s, fan.f]
+- set: {sensor.t: 30, switch.s: on, fan.f: on}
+- expect: {sensor.t: 20, switch.s: off, fan.f: off}
+- unfreeze: [sensor.t, switch.s, fan.f]
+- expect: {sensor.t: 30, switch.s: on, fan.f: on}
+- freeze: sensor.t
+- lose: sensor.t
+- expect: {sensor.t: unavailable}
+- restore: sensor.t
+- expect: {sensor.t: 30}
+""", given={"sensor.t": 20, "switch.s": "off", "fan.f": "off"})
+    assert verdicts(run) == [True] * 8
+
+
+def test_a_whole_network_is_lost(home):
+    known = {"format": 1, "time_zone": None, "areas": {}, "helpers": {}, "entities": {
+        "switch.a": {"platform": "mqtt"}, "sensor.b": {"platform": "mqtt"}, "switch.c": {"platform": "hue"}}}
+    play = home({"automation": []}, {"crashtest/devices.json": json.dumps(known)})
+    run = play("""
+- lose: {network: mqtt}
+- expect: {switch.a: unavailable, sensor.b: unavailable, switch.c: off}
+- restore: {network: mqtt}
+- expect: {switch.a: off}
+""")
+    assert verdicts(run) == [True] * 4
+    assert "no device on 'zwave'" in play("[{lose: {network: zwave}}]")["error"]
+    assert "unreadable" in play("[{lose: {room: cellar}}]")["error"]

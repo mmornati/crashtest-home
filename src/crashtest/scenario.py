@@ -14,6 +14,11 @@ DURATION = r"(\d+(?:\.\d+)?)\s*(min|[smhd])"
 KEYS = {"scenario", "start", "time_zone", "given", "respond", "react", "watch", "steps"}
 
 
+NOTE = """# Written by `crashtest suggest`: what this home does today, which may be wrong.
+# Read it, correct what you expect, then keep it with your scenarios.
+"""
+
+
 class ScenarioError(ValueError):
     pass
 
@@ -147,11 +152,25 @@ class Player:
     def set(self, values):
         self.sim.ask(do="set", values=moments(values))
 
-    def lose(self, entities):
-        self.sim.ask(do="lose", entities=listed(entities))
+    def targets(self, what):
+        """An entity, a list of them, or `{network: mqtt}`."""
+        if isinstance(what, dict):
+            if set(what) != {"network"}:
+                raise ScenarioError(f"unreadable: {what!r} (try an entity, a list, or network: mqtt)")
+            return self.sim.ask(do="network", name=what["network"])
+        return listed(what)
 
-    def restore(self, entities):
-        self.sim.ask(do="restore", entities=listed(entities))
+    def lose(self, what):
+        self.sim.ask(do="lose", entities=self.targets(what))
+
+    def restore(self, what):
+        self.sim.ask(do="restore", entities=self.targets(what))
+
+    def freeze(self, what):
+        self.sim.ask(do="freeze", entities=self.targets(what))
+
+    def unfreeze(self, what):
+        self.sim.ask(do="unfreeze", entities=self.targets(what))
 
     def wait(self, duration):
         self.sim.ask(do="wait", seconds=seconds(duration))
@@ -207,8 +226,8 @@ class Player:
         return self._called(want, False)
 
 
-STEPS = {"set", "lose", "restore", "wait", "until", "event", "mqtt", "device", "respond", "forget_calls",
-         "expect", "expect_template", "expect_called", "expect_not_called"}
+STEPS = {"set", "lose", "restore", "freeze", "unfreeze", "wait", "until", "event", "mqtt", "device", "respond",
+         "forget_calls", "expect", "expect_template", "expect_called", "expect_not_called"}
 
 
 def prepare(scenario):

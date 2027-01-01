@@ -108,3 +108,10 @@ def test_addresses_are_found_however_they_are_written():
     assert clean("button.jo_doe_gmail_com_snapshot") == "button.address_3_snapshot"
     for text in ("switch.free_wifi", "Version 2026.12.4", "1.2.3", "sensor.room_2026_12_24_10", "From 12:30:00", "decade facade"):
         assert clean(text) == text
+
+
+def test_names_are_the_ones_people_see():
+    assert devices.full_name({"original_name": "Power", "has_entity_name": True}, "Cellar plug") == "Cellar plug Power"
+    assert devices.full_name({"original_name": None, "has_entity_name": True}, "Cellar plug") == "Cellar plug"
+    assert devices.full_name({"original_name": "Cellar plug Power"}, "Cellar plug") == "Cellar plug Power"
+    assert devices.full_name({"name": "Mine", "original_name": "Power", "has_entity_name": True}, "Cellar plug") == "Mine"
