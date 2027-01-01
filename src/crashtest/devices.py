@@ -22,6 +22,9 @@ EDGE, END = r"(?<![0-9a-zA-Z])", r"(?![0-9a-zA-Z])"
 BYTE = r"(?:25[0-5]|2[0-4]\d|1?\d?\d)"
 ADDRESS = re.compile("|".join((
     r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+",  # email
+    # The same in an entity id, where me@example.com is me_example_com. Only the usual providers can be told.
+    r"[a-z0-9]\w*_(?:gmail|googlemail|hotmail|outlook|live|yahoo|icloud|aol|gmx|proton|protonmail|free|orange"
+    r"|laposte|sfr|libero|web)_(?:com|fr|de|it|net|org|me|ch|be|co_uk)(?![a-z0-9])",
     rf"{EDGE}0x{HEX}{{16}}{END}",  # Zigbee
     rf"{EDGE}{HEX}{{2}}(?:([:_ -]){HEX}{{2}})(?:\1{HEX}{{2}}){{4}}(?:(?:\1{HEX}{{2}}){{2}})?{END}",  # MAC, 6 or 8 bytes
     rf"{EDGE}(?=[0-9]*[a-fA-F])(?=[a-fA-F]*[0-9])(?:{HEX}{{16}}|{HEX}{{12}}){END}",  # the same, in one piece
