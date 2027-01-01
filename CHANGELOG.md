@@ -1,9 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.1.0
 
 - The interface and `report.html` speak French as well as English. They follow your
   browser, and you can choose at the top right. Scenario files do not change.
+- [A film](https://mmornati.github.io/crashtest-home/video/start/) shows the getting started guide, in 80 seconds.
 
 ## 1.0.0
 
