@@ -47,20 +47,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: docker build --build-arg "HA_VERSION=$VERSION" -f docker/Dockerfile -t "$IMAGE:$VERSION-$ARCH" .
+      - run: docker build --build-arg "HA_VERSION=$VERSION" -f docker/Dockerfile -t "$IMAGE:$VERSION-$ARCH-$GITHUB_RUN_ID" .
       - name: Never publish an image that does not work
         run: |
-          docker run --rm --network none -v "$PWD/examples/demo-home:/config:ro" "$IMAGE:$VERSION-$ARCH" \
+          docker run --rm --network none -v "$PWD/examples/demo-home:/config:ro" "$IMAGE:$VERSION-$ARCH-$GITHUB_RUN_ID" \
             run /config /config/crashtest/scenarios | tee out.txt || true
           grep -q '^4/5 scenarios passed' out.txt
       - run: |
           echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          for _ in 1 2 3; do docker push "$IMAGE:$VERSION-$ARCH" && exit; sleep 15; done; exit 1
+          for _ in 1 2 3; do docker push "$IMAGE:$VERSION-$ARCH-$GITHUB_RUN_ID" && exit; sleep 15; done; exit 1
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
   publish:
     # The tag people use, for both processors. Runs for the good versions even if another one failed:
-    # without both images, `create` fails and the tag stays as it was.
+    # without both images of this very run, `create` fails and the tag stays as it was.
     needs: [versions, build]
     if: ${{ !cancelled() && needs.versions.outputs.list != '[]' }}
     runs-on: ubuntu-latest
@@ -76,6 +76,7 @@ jobs:
     steps:
       - run: |
           echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker buildx imagetools create -t "$IMAGE:$VERSION" "$IMAGE:$VERSION-amd64" "$IMAGE:$VERSION-arm64"
+          docker buildx imagetools create -t "$IMAGE:$VERSION" \
+            "$IMAGE:$VERSION-amd64-$GITHUB_RUN_ID" "$IMAGE:$VERSION-arm64-$GITHUB_RUN_ID"
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}

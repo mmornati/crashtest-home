@@ -99,3 +99,11 @@ def test_addresses_in_names_are_taken_out(home):
     plug, shelly = (next(e for e in found["entities"] if w in e) for w in ("plug", "shelly"))
     assert plug.split("address_")[1] == shelly.split("address_")[1].split("_")[0]  # one device, one number
     assert set(found["ids"].values()) == set(found["entities"])
+
+
+def test_addresses_are_found_however_they_are_written():
+    clean = devices.Cleaner([{"serial_number": "AB-1234/x9"}]).text
+    for text in ("ping_192.168.1.20", "192.168.1.20_ch1", "Meter AB-1234/X9", "sensor.meter_ab_1234_x9_power", "ab1234x9"):
+        assert "address" in clean(text) and not any(p in clean(text).lower() for p in ("192", "1234"))
+    for text in ("Version 2026.12.4", "1.2.3", "sensor.room_2026_12_24_10", "From 12:30:00", "decade facade"):
+        assert clean(text) == text

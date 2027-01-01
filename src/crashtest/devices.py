@@ -25,7 +25,7 @@ ADDRESS = re.compile("|".join((
     rf"{EDGE}0x{HEX}{{16}}{END}",  # Zigbee
     rf"{EDGE}{HEX}{{2}}(?:([:_ -]){HEX}{{2}})(?:\1{HEX}{{2}}){{4}}(?:(?:\1{HEX}{{2}}){{2}})?{END}",  # MAC, 6 or 8 bytes
     rf"{EDGE}(?=[0-9]*[a-fA-F])(?=[a-fA-F]*[0-9])(?:{HEX}{{16}}|{HEX}{{12}}){END}",  # the same, in one piece
-    rf"(?<![\w.]){BYTE}(?:\.{BYTE}){{3}}(?![\w.]*\d)",  # IPv4
+    rf"(?<![0-9a-zA-Z.]){BYTE}(?:\.{BYTE}){{3}}(?![0-9a-zA-Z]|\.\d)",  # IPv4
     rf"{EDGE}(?:10[_-]{BYTE}|192[_-]168|172[_-](?:1[6-9]|2\d|3[01]))(?:[_-]{BYTE}){{2}}{END}",  # IPv4 in an entity id
     rf"(?<![\w:])(?:{HEX}{{1,4}}:){{1,7}}(?::{HEX}{{1,4}})+(?![\w:])|(?<![\w:])(?:{HEX}{{1,4}}:){{7}}{HEX}{{1,4}}(?![\w:])",
 )))
@@ -42,14 +42,17 @@ class Cleaner:
     def __init__(self, registered, named=lambda entity_id: False):
         self.named, self.numbers, self.kept = named, {}, set()
         # Names often end with half of an address ("shelly-12ab34"): only the registry tells them from a word.
-        self.known = {}
+        self.known, serials = {}, set()
         for device in registered:
             for _, value, *_ in [*device.get("connections", []), *device.get("identifiers", [])]:
                 for found in ADDRESS.finditer(str(value)):
                     digits = self.digits(found[0])
                     self.known |= {digits: digits, digits[-6:]: digits}
-            if len(serial := str(device.get("serial_number") or "").lower()) >= 6:
-                self.known[serial] = serial
+            parts = re.findall(r"[0-9a-z]+", str(device.get("serial_number") or "").lower())
+            if len("".join(parts)) >= 6:  # "AB-12 34" is ab_12_34 in an entity id
+                serials.add(r"[\W_]*".join(parts))
+        self.serials = re.compile(rf"{EDGE}(?:{'|'.join(sorted(serials, key=len, reverse=True))}){END}",
+                                  re.IGNORECASE) if serials else None
 
     @staticmethod
     def digits(text):
@@ -62,6 +65,8 @@ class Cleaner:
 
     def text(self, text):
         glue = " " if " " in text else "_"
+        if self.serials:
+            text = self.serials.sub(lambda m: f"address{glue}{self.number(re.sub(r'[\W_]', '', m[0].lower()))}", text)
         text = ADDRESS.sub(lambda m: f"address{glue}{self.number(self.digits(m[0]))}", text)
         return WORD.sub(lambda m: f"address{glue}{self.number(m[0].lower())}" if m[0].lower() in self.known else m[0],
                         text)
