@@ -6,17 +6,19 @@ token, and aiohttp, which comes with Home Assistant.
 import asyncio
 
 from .devices import CAPABILITIES, HELPERS, build, kept
-from .states import clean
-
-
-class LiveHomeError(Exception):
-    pass
+from .states import HomeError as LiveHomeError
+from .states import clean, moved
 
 
 async def ask(url, token, timeout=60):
-    from aiohttp import ClientError, ClientSession, ClientTimeout
+    from aiohttp import ClientError, ClientSession, ClientTimeout, TraceConfig
+
+    async def redirected(session, context, found):
+        raise moved(url, found.response.headers.get("Location"))
+    watch = TraceConfig()
+    watch.on_request_redirect.append(redirected)
     try:
-        async with ClientSession(timeout=ClientTimeout(total=timeout)) as session:
+        async with ClientSession(timeout=ClientTimeout(total=timeout), trace_configs=[watch]) as session:
             async with session.ws_connect(url.rstrip("/") + "/api/websocket", max_msg_size=0) as ws:
                 await ws.receive_json()
                 await ws.send_json({"type": "auth", "access_token": token})

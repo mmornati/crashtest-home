@@ -12,6 +12,8 @@ from pathlib import Path
 
 from . import __version__
 
+ALLOW = "a name you open the interface under, other than localhost or an address (can be repeated)"
+
 
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="crashtest")
@@ -63,10 +65,12 @@ def main(argv=None):
     u.add_argument("--time-zone", default=None)
     u.add_argument("--host", default="127.0.0.1", help="change it only on a network you trust: there is no password")
     u.add_argument("--port", type=int, default=8321)
+    u.add_argument("--allow-host", action="append", default=[], metavar="NAME", help=ALLOW)
     m = sub.add_parser("demo", help="try it on an invented home, without any file of yours")
     m.add_argument("--copy", type=Path, metavar="DIR", help="write the home there, and stop")
     m.add_argument("--host", default="127.0.0.1", help="0.0.0.0 in a container")
     m.add_argument("--port", type=int, default=8321)
+    m.add_argument("--allow-host", action="append", default=[], metavar="NAME", help=ALLOW)
     c = sub.add_parser("chaos", help="lose the devices one by one")
     c.add_argument("home", type=Path)
     c.add_argument("scenarios", type=Path, nargs="*", help="situations to start from (default: the home as it is)")
@@ -87,7 +91,12 @@ def main(argv=None):
     f.add_argument("--summary", type=Path, help="write the result as Markdown, for a pull request")
     sub.add_parser("schema", help="print the JSON Schema of scenarios, for your editor")
     args = parser.parse_args(argv)
-    return globals()[f"do_{args.command}"](args)
+    from .scenario import ScenarioError
+    from .states import HomeError
+    try:
+        return globals()[f"do_{args.command}"](args)
+    except (ScenarioError, HomeError) as err:
+        sys.exit(str(err))
 
 
 def outside(output, config_dir):
@@ -126,14 +135,11 @@ def do_devices(args):
 def do_import(args):
     from .devices import named_in
     from .export import dump
-    from .live_home import LiveHomeError, read
+    from .live_home import read
     if not (token := os.environ.get("HA_TOKEN")):
         sys.exit("put a long-lived access token in HA_TOKEN (Home Assistant: your profile, Security)")
     kept = set()
-    try:
-        devices, states = read(args.url, token, named_in(args.config.resolve()), kept)
-    except LiveHomeError as err:
-        sys.exit(str(err))
+    devices, states = read(args.url, token, named_in(args.config), kept)
     args.output.mkdir(parents=True, exist_ok=True)
     dump(devices, args.output / "devices.json")
     dump(states, args.output / "states.json")
@@ -321,7 +327,7 @@ def do_schema(args):
 
 def do_ui(args):
     from .server import serve
-    serve(open_home(args.home), args.scenarios, args.start, args.time_zone, args.host, args.port)
+    serve(open_home(args.home), args.scenarios, args.start, args.time_zone, args.host, args.port, args.allow_host)
     return 0
 
 
@@ -342,7 +348,8 @@ def do_demo(args):
     with tempfile.TemporaryDirectory(prefix="crashtest-demo-") as folder:  # what you save goes with the demo
         home = Path(folder) / "maple-house"
         shutil.copytree(demo_home(), home)
-        serve(open_home(home), home / "crashtest" / "scenarios", "2026-06-15 12:00:00", None, args.host, args.port)
+        serve(open_home(home), home / "crashtest" / "scenarios", "2026-06-15 12:00:00", None, args.host, args.port,
+              args.allow_host)
     return 0
 
 
@@ -351,18 +358,24 @@ def do_run(args):
 
     from .report import html, junit, markdown
     from .report.terminal import render
-    from .scenario import load, play
+    from .scenario import ScenarioError, load, play, unplayed
     home = open_home(args.home)
     running = version("homeassistant")
     if home["ha_version"] and home["ha_version"] != running:
         print(f"warning: the home runs HA {home['ha_version']}, this is {running}")
     files = [f for s in args.scenarios for f in (sorted(s.glob("*.y*ml")) if s.is_dir() else [s])]
-    plan = [(file, scenario) for file in files for scenario in load(file)]
+    plan = []
+    for file in files:
+        try:
+            plan += [(file, scenario) for scenario in load(file)]
+        except ScenarioError as err:  # red, and the others are played all the same
+            plan.append((file, str(err)))
 
     def one(item):
         file, scenario = item
         began = time.perf_counter()
-        run = {**play(home, scenario, args.timeout), "ha_version": running, "file": file.name}
+        played = unplayed(file.name, scenario) if isinstance(scenario, str) else play(home, scenario, args.timeout)
+        run = {**played, "ha_version": running, "file": file.name}
         run["seconds"] = round(time.perf_counter() - began, 1)
         return run
 

@@ -30,8 +30,12 @@ class Simulation:
         self.boot = len(self.events)
 
     def ask(self, **request):
-        self.process.stdin.write(json.dumps(request, default=str) + "\n")
-        self.process.stdin.flush()
+        text = json.dumps(request, default=str) + "\n"
+        try:
+            self.process.stdin.write(text)
+            self.process.stdin.flush()
+        except BrokenPipeError:
+            pass  # it is dead: reading the answer tells why
         answer = json.loads(self._line())
         self.events += answer["events"]
         self.time = answer["time"]

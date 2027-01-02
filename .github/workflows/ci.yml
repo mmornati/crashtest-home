@@ -47,3 +47,19 @@ jobs:
           docker run --rm --network none -v "$PWD/examples/demo-home:/config:ro" crashtest-home \
             run /config /config/crashtest/scenarios | tee out.txt || true
           grep -q '^4/5 scenarios passed' out.txt
+      # The action itself, with the image just built here. Red too, for the same scenario.
+      - run: docker tag crashtest-home localhost/crashtest-home:ci
+      - id: action
+        uses: ./
+        continue-on-error: true
+        with:
+          config: examples/demo-home
+          ha-version: ci
+          image: localhost/crashtest-home
+      - run: |
+          test "$OUTCOME" = failure
+          grep -q '4/5 scenarios passed' "$REPORT/summary.md"
+          test -s "$REPORT/report.html"
+        env:
+          OUTCOME: ${{ steps.action.outcome }}
+          REPORT: ${{ steps.action.outputs.report }}

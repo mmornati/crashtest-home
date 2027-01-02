@@ -10,7 +10,7 @@ installed in your Home Assistant, and nothing is ever written to it.
 Only curious? This opens an invented home at http://127.0.0.1:8321, with three bugs to find:
 
 ```sh
-docker run --rm -p 127.0.0.1:8321:8321 ghcr.io/mmornati/crashtest-home:2026.12.4 demo --host 0.0.0.0
+docker run --rm --pull always -p 127.0.0.1:8321:8321 ghcr.io/mmornati/crashtest-home:2026.12.4 demo --host 0.0.0.0
 ```
 
 ## 1. A copy of your config
@@ -43,6 +43,7 @@ crashtest --version
 ```
 
 The function lives as long as the terminal. The first time, Docker downloads about 700 MB.
+Later, `docker pull` with the same name brings our newest release.
 
 ## 3. Your devices
 
@@ -85,7 +86,8 @@ docker run --rm -p 127.0.0.1:8321:8321 --user "$(id -u):$(id -g)" -v "$PWD:/work
   ui config --scenarios config/crashtest/scenarios --host 0.0.0.0
 ```
 
-Open http://127.0.0.1:8321. Ctrl+C in the terminal stops it. The interface is in English
+Open http://127.0.0.1:8321. Under another name than `localhost` or an address, the interface
+refuses to answer: add `--allow-host that-name`. Ctrl+C in the terminal stops it. The interface is in English
 or French, as your browser asks: change it at the top right. Now ask your home a question you have
 wondered about:
 

@@ -115,3 +115,30 @@ def test_names_are_the_ones_people_see():
     assert devices.full_name({"original_name": None, "has_entity_name": True}, "Cellar plug") == "Cellar plug"
     assert devices.full_name({"original_name": "Cellar plug Power"}, "Cellar plug") == "Cellar plug Power"
     assert devices.full_name({"name": "Mine", "original_name": "Power", "has_entity_name": True}, "Cellar plug") == "Mine"
+
+
+def test_no_way_round_to_the_secrets(home, tmp_path):
+    (tmp_path / "outside.jinja").write_text("hunter2")
+    folder = home("""
+script: !include secrets.yaml
+scene: !include more/secrets.yaml
+group: !include innocent.yaml
+timer: !include .storage/auth
+counter: !include .STORAGE/auth
+schedule: !include Secrets.YAML
+input_button: !include linked/.storage/auth
+input_number: !include ſecrets.yaml
+input_text: {a: {name: fine}}
+""", {name: "x: {name: hunter2}" for name in ("secrets.yaml", "more/secrets.yaml", ".storage/auth", "plain/auth")}).folder
+    (folder / "linked").mkdir()
+    (folder / "linked/.storage").symlink_to("../plain")
+    for place in ("custom_templates", "blueprints/automation"):
+        (folder / place).mkdir(parents=True)
+    (folder / "innocent.yaml").symlink_to("secrets.yaml")
+    (folder / "custom_templates/a.jinja").symlink_to("../secrets.yaml")
+    (folder / "custom_templates/b.jinja").symlink_to(tmp_path / "outside.jinja")
+    (folder / "custom_templates/good.jinja").write_text("{{ 1 }}")
+    (folder / "blueprints/automation/secrets.yaml").write_text("x: hunter2")
+    snapshot = export(folder)
+    assert "hunter2" not in json.dumps(snapshot) and len(snapshot["warnings"]) == 11
+    assert set(snapshot["files"]) == {"custom_templates/good.jinja"} and snapshot["logic"]["input_text"]

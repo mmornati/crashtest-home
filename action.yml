@@ -34,12 +34,26 @@ runs:
           echo "::error::Which Home Assistant? Give ha-version, such as 2026.12.4, or keep .HA_VERSION in your config."
           exit 1
         fi
+        # The engine of this very version of the action. If it was never built for this Home Assistant,
+        # the newest engine. Always asked for: a runner may keep an old image under the same name.
+        engine=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' "$GITHUB_ACTION_PATH/src/crashtest/__init__.py")
+        image=
+        for tag in "$version-$engine" "$version"; do
+          if docker pull -q "$IMAGE:$tag"; then image=$IMAGE:$tag; break; fi
+        done
+        if [ -z "$image" ]; then
+          image=$IMAGE:$version # built on this machine, or nowhere
+          if ! docker image inspect "$image" > /dev/null 2>&1; then
+            echo "::error::No image $image: is this a Home Assistant version of the last three months?"
+            exit 1
+          fi
+        fi
         out=$(mktemp -d "$RUNNER_TEMP/crashtest.XXXXXX")
         echo "report=$out" >> "$GITHUB_OUTPUT"
         status=0
         # No network, read-only config: a test must never reach the real home.
         docker run --rm --network none \
           -v "$(cd "$CONFIG" && pwd):/config:ro" -v "$out:/out" \
-          "$IMAGE:$version" run /config "/config/$SCENARIOS" --report /out || status=$?
+          "$image" run /config "/config/$SCENARIOS" --report /out || status=$?
         cat "$out/summary.md" >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
         exit $status

@@ -28,7 +28,7 @@ a film of 80 seconds (voice: elevenlabs.io).
 With Docker, on [Maple House](examples/maple-house), an invented home with three real bugs. Nothing of yours is needed:
 
 ```sh
-docker run --rm -p 127.0.0.1:8321:8321 \
+docker run --rm --pull always -p 127.0.0.1:8321:8321 \
   ghcr.io/mmornati/crashtest-home:2026.12.4 demo --host 0.0.0.0
 ```
 

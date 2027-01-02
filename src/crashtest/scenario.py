@@ -100,7 +100,66 @@ def matches(call, want):
 
 
 def load(path):
-    return check(yaml.safe_load(path.read_text(encoding="utf-8")), path)
+    try:
+        content = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (yaml.YAMLError, UnicodeDecodeError) as err:
+        raise ScenarioError(f"{path}: {err}") from None
+    return check(content, path)
+
+
+def is_text(value):
+    return isinstance(value, str)
+
+
+def is_dict(value):
+    return isinstance(value, dict)
+
+
+def is_targets(value):
+    return is_dict(value) or is_text(value) or isinstance(value, list) and all(map(is_text, value))
+
+
+def is_call(value):
+    return is_text(value) or is_dict(value) and is_text(value.get("action"))
+
+
+def is_respond(value):
+    return is_dict(value) and all(v is None or is_dict(v) for v in value.values())
+
+
+# What each step needs to be played at all, and how to say it. Durations and times tell it themselves.
+SHAPES = {
+    **dict.fromkeys(("set", "expect", "expect_template"), (is_dict, "`name: value` pairs")),
+    **dict.fromkeys(("lose", "restore", "freeze", "unfreeze"), (is_targets, "an entity, a list, or `network: mqtt`")),
+    **dict.fromkeys(("expect_called", "expect_not_called"), (is_call, "an action, or `action:` with its data")),
+    "event": (lambda v: is_dict(v) and is_text(v.get("type")) and (v.get("data") is None or is_dict(v["data"])),
+              "`type:`, and `data:` with pairs if any"),
+    "mqtt": (lambda v: is_dict(v) and is_text(v.get("topic")), "`topic:` and `payload:`"),
+    "device": (is_dict, "`name: value` pairs"),
+    "respond": (is_respond, "`action: {answer}` pairs"),
+}
+
+
+def unreadable(scenario):
+    """The first thing that cannot be played, or None."""
+    if not isinstance(scenario["steps"], list):
+        return "`steps` must be a list"
+    for step in scenario["steps"]:
+        if not is_dict(step) or len(step) != 1 or next(iter(step)) not in STEPS:
+            return f"unreadable step {step!r}"
+        (verb, arg), = step.items()
+        fits, needs = SHAPES.get(verb, (None, None))
+        if fits and not fits(arg):
+            return f"unreadable step {step!r}: `{verb}` needs {needs}"
+    if not is_dict(scenario.get("given") or {}):
+        return "`given` needs `name: value` pairs"
+    if not is_respond(scenario.get("respond") or {}):
+        return "`respond` needs `action: {answer}` pairs"
+    react = scenario.get("react") or []
+    if not isinstance(react, list) or not all(is_dict(r) and is_dict(r.get("when")) and is_dict(r.get("set"))
+                                              for r in react):
+        return "`react` needs a list of `when:` and `set:`"
+    return None
 
 
 def check(content, path):
@@ -110,9 +169,8 @@ def check(content, path):
             raise ScenarioError(f"{path}: a scenario needs `scenario`, `start` and `steps`")
         if unknown := set(scenario) - KEYS:
             raise ScenarioError(f"{path}: unknown key {sorted(unknown)} in {scenario['scenario']!r}")
-        for step in scenario["steps"]:
-            if not isinstance(step, dict) or len(step) != 1 or next(iter(step)) not in STEPS:
-                raise ScenarioError(f"{path}: unreadable step {step!r} in {scenario['scenario']!r}")
+        if why := unreadable(scenario):
+            raise ScenarioError(f"{path}: {why} in {scenario['scenario']!r}")
     return scenarios
 
 
@@ -252,9 +310,14 @@ def play_steps(snapshot, scenario, timeout=120):
         yield player
 
 
+def unplayed(name, error=None, watch=None):
+    """A run before anything happened: all there is of a file that cannot be read."""
+    return {"format": 1, "scenario": name, "watch": watch, "error": error, "home": None, "boot": 0, "steps": [],
+            "events": [], "entities": [], "ok": False}
+
+
 def play(snapshot, scenario, timeout=120):
-    result = {"format": 1, "scenario": scenario["scenario"], "watch": scenario.get("watch"),
-              "error": None, "home": None, "boot": 0, "steps": [], "events": [], "entities": []}
+    result = unplayed(scenario["scenario"], watch=scenario.get("watch"))
     sim = player = None
     try:
         given, options = prepare(scenario)
@@ -267,6 +330,8 @@ def play(snapshot, scenario, timeout=120):
             player.do(verb, arg)
     except (SimulationError, ScenarioError) as err:
         result["error"] = str(err)
+    except (KeyError, TypeError, ValueError, AttributeError) as err:  # one bad scenario must not cost us the others
+        result["error"] = f"unreadable scenario: {type(err).__name__}: {err}"
     finally:
         if sim:
             sim.close()

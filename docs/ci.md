@@ -15,15 +15,19 @@ The reference. For the whole way from a branch to your home, see [A crash test o
 
 It reads `.HA_VERSION` (or give `ha-version`), plays `crashtest/scenarios/` and writes a summary on the run
 page. `report.html` in the artifact opens without a server: every scenario can be
-watched again. The container has no network and the config is mounted read-only.
+watched again. It describes your home: in a public repository, leave out the artifact.
+The container has no network and the config is mounted read-only.
 
 Without the action, on any CI:
 
 ```sh
-docker run --rm --network none -v "$PWD:/config:ro" -v "$PWD/out:/out" \
+docker run --rm --pull always --network none -v "$PWD:/config:ro" -v "$PWD/out:/out" \
   ghcr.io/mmornati/crashtest-home:$(cat .HA_VERSION) \
   run /config /config/crashtest/scenarios --report /out
 ```
+
+The image `2026.12.4` holds our newest release for that Home Assistant. `2026.12.4-1.1.2` keeps
+the same engine for good; the action asks for its own version first.
 
 ## Without a scenario
 
